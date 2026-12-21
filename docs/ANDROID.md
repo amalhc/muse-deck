@@ -11,8 +11,8 @@ the app's VPN behavior or the desktop account-isolation model.
 
 ### 1. Android application shell
 
-- Generate and commit the Tauri 2 Android project for the existing application identifier.
-- Add Android CI for debug APK builds and retain the APK as a CI artifact.
+- Generate the Tauri 2 Android project for the existing application identifier. The initial CI job generates this scaffold in the runner; the native project is not yet committed to the repository.
+- Build a debug APK in Android CI and retain it as a preview-only artifact. This validates the shell/toolchain only, not VPN support.
 - Keep desktop-only commands and sidecar setup behind platform-specific compilation and
   runtime checks. Do not bundle a desktop `wireproxy` binary into an Android package.
 - Replace the desktop multi-window account selector with an explicit Android navigation and
@@ -108,3 +108,12 @@ The native source has now been separated into platform-specific entry points:
 This is a source-level isolation milestone, not an Android release. It deliberately leaves
 Android VPN and account features unavailable. The desktop CI matrix must remain green after
 this refactor before the Android project scaffold and Android-specific build job are added.
+
+
+## Android preview CI milestone (2026-12-22)
+
+- Workflow job: `android-preview` on Ubuntu.
+- Toolchain: Java 21, Android SDK/Build Tools 37, NDK 27.2, and Rust target `aarch64-linux-android`.
+- The job runs `tauri android init --ci`, then builds a debug APK for the arm64 ABI and uploads it as `muse-deck-android-preview`.
+- The generated Android project currently exists only in the CI runner. Once the job passes, its generated native project should be reviewed and committed before adding Kotlin VPN or Keystore implementation.
+- The artifact must be labeled preview-only. It has no Android VPN service, no TUN data plane, and no Android Keystore vault integration.
