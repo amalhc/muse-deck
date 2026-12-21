@@ -56,6 +56,7 @@ function draw() {
             <article><b>◉ Session</b><p>Current state: ${current.status}. Account login is handled in its own browser profile.</p><button id="sleep">${current.status === "active" ? "Hide workspace" : "Show workspace"} →</button></article>
             <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
             <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
+            <article><b>⌫ Remove workspace</b><p>Delete this account label and its local browser profile. Close its account window first.</p><button id="forget">Remove workspace →</button></article>
           </section>` : "<p>Select or add a workspace.</p>"}
         <footer class="disclaimer">Independent implementation · Credentials are not stored by the workspace shell</footer>
       </main>
@@ -114,6 +115,20 @@ function bind(current?: Account) {
     const account = value.accounts.find((item) => item.id === value.selected);
     if (account) account.pinned = !account.pinned;
   }));
+  root.querySelector("#forget")?.addEventListener("click", async () => {
+    if (!current) return;
+    const accepted = confirm(`Remove "${current.name}" and delete its local Muse browser profile? This signs that profile out on this device.`);
+    if (!accepted) return;
+    try {
+      if (isDesktop) await invoke("forget_account_profile", { accountId: current.id });
+      mutate((value) => {
+        value.accounts = value.accounts.filter((item) => item.id !== current.id);
+        value.selected = value.accounts[0]?.id ?? null;
+      });
+    } catch (error) {
+      alert(`Could not remove the profile. Close its account window and retry. Details: ${String(error)}`);
+    }
+  });
   root.querySelector("#open")?.addEventListener("click", async () => {
     if (!current) return;
     if (!isDesktop) {
