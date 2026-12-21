@@ -60,7 +60,7 @@ impl WireGuardConfig {
             address_count: self.addresses.len(),
             dns_servers: self.dns.clone(),
             has_preshared_key: self.preshared_key.is_some(),
-            full_tunnel: self.allowed_ips.iter().any(|ip| ip == "0.0.0.0/0" || ip == "::/0"),
+            full_tunnel: self.allowed_ips.iter().any(|ip| ip == "0.0.0.0/0") && self.allowed_ips.iter().any(|ip| ip == "::/0"),
             mtu: self.mtu,
             persistent_keepalive: self.keepalive,
         }
@@ -290,8 +290,8 @@ pub fn parse_wireguard_config(text: &str) -> Result<WireGuardConfig, String> {
     let dns = interface.get("dns").map(|value| {
         value.split(',').map(str::trim).filter(|entry| !entry.is_empty()).map(str::to_string).collect::<Vec<_>>()
     }).unwrap_or_default();
-    if dns.iter().any(|entry| entry.parse::<IpAddr>().is_err() && !valid_hostname(entry)) {
-        return Err(invalid("DNS contains an invalid IP address or hostname."));
+    if dns.iter().any(|entry| entry.parse::<IpAddr>().is_err()) {
+        return Err(invalid("DNS entries must be literal IP addresses; hostnames could require an unprotected system DNS lookup."));
     }
 
     let mtu = match interface.get("mtu") {
