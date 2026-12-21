@@ -24,6 +24,7 @@ struct AppState {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RouteStatus {
+    generation: u64,
     phase: String,
     profile_id: Option<String>,
     direct_ip: Option<String>,
@@ -32,8 +33,9 @@ struct RouteStatus {
 }
 
 impl RouteStatus {
-    fn direct() -> Self {
+    fn direct(generation: u64) -> Self {
         Self {
+            generation,
             phase: "direct".into(),
             profile_id: None,
             direct_ip: None,
@@ -76,12 +78,18 @@ fn connect_wireguard_profile_inner(
     if let Some(mut previous) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
         previous.stop();
     }
-    *state.route.lock().unwrap_or_else(|e| e.into_inner()) = RouteStatus {
-        phase: "connecting".into(),
-        profile_id: Some(profile_id.clone()),
-        direct_ip: None,
-        exit_ip: None,
-        error: None,
+    let route_generation = {
+        let mut route = state.route.lock().unwrap_or_else(|e| e.into_inner());
+        let generation = route.generation.wrapping_add(1);
+        *route = RouteStatus {
+            generation,
+            phase: "connecting".into(),
+            profile_id: Some(profile_id.clone()),
+            direct_ip: None,
+            exit_ip: None,
+            error: None,
+        };
+        generation
     };
 
     let result = (|| {
@@ -111,6 +119,7 @@ fn connect_wireguard_profile_inner(
                 password,
             });
             let status = RouteStatus {
+                generation: route_generation,
                 phase: "connected".into(),
                 profile_id: Some(profile_id),
                 direct_ip: Some(direct_ip),
@@ -123,6 +132,7 @@ fn connect_wireguard_profile_inner(
         }
         Err(error) => {
             let status = RouteStatus {
+                generation: route_generation,
                 phase: "failed".into(),
                 profile_id: Some(profile_id),
                 direct_ip: None,
@@ -148,18 +158,20 @@ async fn disconnect_wireguard(
 
 fn disconnect_wireguard_inner(app: tauri::AppHandle, state: AppState) -> Result<RouteStatus, String> {
     let _operation = state.operation.lock().unwrap_or_else(|e| e.into_inner());
-    {
+    let route_generation = {
         let mut route = state.route.lock().unwrap_or_else(|e| e.into_inner());
+        route.generation = route.generation.wrapping_add(1);
         route.phase = "disconnecting".into();
         route.error = None;
-    }
+        route.generation
+    };
     state.forwarder.set_mode(Upstream::Blocked);
     hide_account_windows(&app);
     if let Some(mut tunnel) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
         tunnel.stop();
     }
     state.forwarder.set_mode(Upstream::Direct);
-    let status = RouteStatus::direct();
+    let status = RouteStatus::direct(route_generation);
     *state.route.lock().unwrap_or_else(|e| e.into_inner()) = status.clone();
     show_account_windows(&app);
     Ok(status)
@@ -183,7 +195,9 @@ fn show_account_windows(app: &tauri::AppHandle) {
 
 fn route_is_active(state: &AppState, snapshot: &RouteStatus) -> bool {
     let current = state.route.lock().unwrap_or_else(|e| e.into_inner());
-    current.phase == "connected" && current.profile_id == snapshot.profile_id
+    current.phase == "connected"
+        && current.profile_id == snapshot.profile_id
+        && current.generation == snapshot.generation
 }
 
 fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
@@ -221,6 +235,7 @@ fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
                         tunnel.stop();
                     }
                     *state.route.lock().unwrap_or_else(|e| e.into_inner()) = RouteStatus {
+                        generation: route_snapshot.generation,
                         phase: "failed".into(),
                         profile_id: route_snapshot.profile_id,
                         direct_ip: route_snapshot.direct_ip,
@@ -255,6 +270,7 @@ fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
                                 tunnel.stop();
                             }
                             *state.route.lock().unwrap_or_else(|e| e.into_inner()) = RouteStatus {
+                                generation: route_snapshot.generation,
                                 phase: "failed".into(),
                                 profile_id: route_snapshot.profile_id,
                                 direct_ip: route_snapshot.direct_ip,
@@ -410,7 +426,7 @@ pub fn run() {
     let state = AppState {
         forwarder: Arc::clone(&forwarder),
         tunnel: Arc::new(Mutex::new(None)),
-        route: Arc::new(Mutex::new(RouteStatus::direct())),
+        route: Arc::new(Mutex::new(RouteStatus::direct(0))),
         operation: Arc::new(Mutex::new(())),
     };
 
