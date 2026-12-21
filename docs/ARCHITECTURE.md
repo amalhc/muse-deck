@@ -13,6 +13,11 @@ Tauri's profile identifier isolates cookies, local storage, IndexedDB, and cache
 - **WireGuard importer:** a strict parser accepts one [Interface] and one [Peer], validates 32-byte base64 keys, CIDRs, endpoint, DNS, MTU, and keepalive, and rejects script/routing directives such as PostUp, Table, and SaveConfig. Only a key-free summary reaches the UI.
 - **Encrypted vault:** raw configuration text is encrypted with AES-256-GCM using a fresh random nonce. The 256-bit master key is stored in Windows Credential Manager, macOS Keychain, or Linux Secret Service through the OS keyring. If the credential store is unavailable, import fails; there is no plaintext fallback. Encrypted profile files use restrictive Unix permissions. A missing key is never silently regenerated when saved profiles already exist.
 
+- **WireGuard runtime:** a pinned wireproxy sidecar is downloaded at build time and SHA-256 verified. Its config file contains key placeholders only; private and preshared keys are passed through the child process environment. The sidecar exposes a loopback-only HTTP CONNECT proxy.
+- **Fixed local forwarder:** every account WebView uses one local HTTP proxy URL. The forwarder supports Direct, Blocked, and HTTP-CONNECT-upstream modes. Route transitions increment a generation, close active sockets, and reject requests that raced with a transition.
+- **Connection verification:** connect starts in Blocked mode and hides account windows. The app captures the direct public IP, starts the sidecar, probes the public IP through the tunnel, and enables account windows only if the exit IP differs. If the sidecar exits or three consecutive exit-IP checks fail, the route is blocked and account windows are hidden.
+- **DNS safety constraints:** a connectable profile must contain both IPv4 and IPv6 default routes and at least one literal DNS IP. The WebView uses an HTTP proxy and the sidecar's HTTP CONNECT proxy rather than its SOCKS5 proxy path. This is intended to keep target hostname resolution in the WireGuard resolver path; DNS leak testing is still required on every WebView platform.
+
 ## Platform limits
 
 - Windows: persistent profile isolation uses WebView2 profiles.
@@ -24,8 +29,8 @@ Tauri's profile identifier isolates cookies, local storage, IndexedDB, and cache
 ## Not implemented
 
 - Import/validation of WireGuard .conf profiles.
-- WireGuard tunnel engine or platform VPN service.
-- Route state machine, firewall/kill switch, DNS protection, or exit-IP verification.
+- System-wide WireGuard tunnel or platform VPN service; current routing is limited to Muse Deck WebViews (plus the Windows shell).
+- OS firewall/kill-switch enforcement and packet-capture DNS leak tests.
 - Automatic timezone/language selection from the VPN endpoint.
 - Android VpnService implementation.
 - OS keychain for app-managed secrets, signed installers, or release artifacts.
