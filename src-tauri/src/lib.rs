@@ -1,6 +1,14 @@
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use uuid::Uuid;
 
+mod wgconf;
+
+#[tauri::command]
+fn validate_wireguard_config(config_text: String) -> Result<wgconf::WireGuardSummary, String> {
+    let parsed = wgconf::parse_wireguard_config(&config_text)?;
+    Ok(parsed.summary())
+}
+
 fn account_window_label(account_id: &str) -> Result<String, String> {
     if account_id.is_empty()
         || account_id.len() > 64
@@ -109,7 +117,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_account_workspace,
             hide_account_workspace,
-            forget_account_profile
+            forget_account_profile,
+            validate_wireguard_config
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Muse Deck");
