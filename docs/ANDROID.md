@@ -143,3 +143,12 @@ This is a dependency/toolchain integration milestone only. The app does not yet 
 `GoBackend`, translate stored profiles into the library's config model, request VPN consent,
 or report tunnel state. Do not expose a Connect control or claim Android VPN support until
 those paths and the fail-closed tests are implemented.
+
+### CI assertions added
+
+The Android pipeline now performs two explicit checks in addition to compiling the preview APK:
+
+- `scripts/verify-android-project.mjs` checks the pinned tunnel dependency, Java/Kotlin 17 targets, and core-library desugaring in the generated Gradle project.
+- `scripts/verify-android-vpn-manifest.mjs` scans Gradle's merged manifests after the APK build and requires the official `GoBackend$VpnService`, `BIND_VPN_SERVICE` protection, and `android.net.VpnService` intent action.
+
+These checks prove that the dependency is wired into the Android build and that its VPN service is present in the merged manifest. They do **not** prove that a tunnel can connect; runtime permission flow, native command bridge, secure profile storage, network routing, and real-device tests remain outstanding.
