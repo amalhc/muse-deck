@@ -92,3 +92,21 @@ The current source confirms these are implementation blockers, not just future e
    account-session isolation independently.
 5. Enable Android UI controls only after their corresponding native capabilities pass the
    release gates above.
+
+## First implementation milestone (2026-12-22)
+
+The native source has now been separated into platform-specific entry points:
+
+- `src-tauri/src/desktop.rs` contains the existing Windows/Linux desktop runtime.
+- `src-tauri/src/android.rs` is a restricted Android preview shell. It creates the local app
+  window but registers no VPN, credential-vault, or remote-account commands.
+- `src-tauri/src/lib.rs` compiles the desktop tunnel, forwarder, and vault modules only for
+  non-Android targets.
+- Desktop-only Rust dependencies are target-gated away from Android.
+- `src-tauri/build.rs` omits desktop command permissions from the Android manifest.
+- `src-tauri/tauri.android.conf.json` clears the desktop `wireproxy` external binary from
+  Android bundle configuration.
+
+This is a source-level isolation milestone, not an Android release. It deliberately leaves
+Android VPN and account features unavailable. The desktop CI matrix must remain green after
+this refactor before the Android project scaffold and Android-specific build job are added.
