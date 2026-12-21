@@ -88,10 +88,28 @@ function bind(current?: Account) {
   });
 
   root.querySelector("#add")?.addEventListener("click", add);
-  root.querySelector("#sleep")?.addEventListener("click", () => mutate((value) => {
-    const account = value.accounts.find((item) => item.id === value.selected);
-    if (account) account.status = account.status === "active" ? "sleeping" : "active";
-  }));
+  root.querySelector("#sleep")?.addEventListener("click", async () => {
+    if (!current) return;
+    try {
+      if (current.status === "active") {
+        if (isDesktop) await invoke("sleep_account_workspace", { accountId: current.id });
+        mutate((value) => {
+          const account = value.accounts.find((item) => item.id === current.id);
+          if (account) account.status = "sleeping";
+        });
+      } else {
+        if (isDesktop) {
+          await invoke("open_account_workspace", { accountId: current.id, accountName: current.name });
+        }
+        mutate((value) => {
+          const account = value.accounts.find((item) => item.id === current.id);
+          if (account) account.status = "active";
+        });
+      }
+    } catch (error) {
+      alert(`Could not change workspace state: ${String(error)}`);
+    }
+  });
   root.querySelector("#pin")?.addEventListener("click", () => mutate((value) => {
     const account = value.accounts.find((item) => item.id === value.selected);
     if (account) account.pinned = !account.pinned;
