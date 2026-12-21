@@ -118,6 +118,11 @@ fn connect_wireguard_profile(
 
 #[tauri::command]
 fn disconnect_wireguard(state: State<'_, AppState>, app: tauri::AppHandle) -> RouteStatus {
+    {
+        let mut route = state.route.lock().unwrap_or_else(|e| e.into_inner());
+        route.phase = "disconnecting".into();
+        route.error = None;
+    }
     state.forwarder.set_mode(Upstream::Blocked);
     hide_account_windows(&app);
     if let Some(mut tunnel) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -144,6 +149,11 @@ fn show_account_windows(app: &tauri::AppHandle) {
             let _ = window.show();
         }
     }
+}
+
+fn route_is_active(state: &AppState, snapshot: &RouteStatus) -> bool {
+    let current = state.route.lock().unwrap_or_else(|e| e.into_inner());
+    current.phase == "connected" && current.profile_id == snapshot.profile_id
 }
 
 fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
@@ -173,6 +183,7 @@ fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
                 };
 
                 let Some(proxy_url) = proxy_url else {
+                    if !route_is_active(&state, &route_snapshot) { continue; }
                     state.forwarder.set_mode(Upstream::Blocked);
                     hide_account_windows(&app);
                     if let Some(mut tunnel) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -192,7 +203,9 @@ fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
                     continue;
                 }
                 next_probe = Instant::now() + Duration::from_secs(10);
-                match probe_public_ip(Some(&proxy_url)) {
+                let probe_result = probe_public_ip(Some(&proxy_url));
+                if !route_is_active(&state, &route_snapshot) { continue; }
+                match probe_result {
                     Ok(exit_ip) if Some(exit_ip.as_str()) != route_snapshot.direct_ip.as_deref() => {
                         consecutive_failures = 0;
                         let mut route = state.route.lock().unwrap_or_else(|e| e.into_inner());
