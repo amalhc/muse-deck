@@ -95,7 +95,7 @@ impl WireGuardConfig {
         let _ = writeln!(output);
         let _ = writeln!(output, "[Peer]");
         let _ = writeln!(output, "PublicKey = {}", self.public_key);
-        if let Some(key) = &self.preshared_key {
+        if self.preshared_key.is_some() {
             let _ = writeln!(output, "PresharedKey = $MUSE_DECK_WG_PRESHARED_KEY");
         }
         let endpoint = if self.endpoint_host.parse::<std::net::Ipv6Addr>().is_ok() {
