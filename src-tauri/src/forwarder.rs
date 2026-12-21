@@ -409,8 +409,6 @@ mod tests {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
-
     #[test]
     fn blocked_route_rejects_connect_requests() {
         let proxy = Forwarder::start().unwrap();
