@@ -1,1 +1,129 @@
-import "./style.css";import{load,save,type State}from"./store";let state:State=load(),filter="all",query="";const root=document.querySelector<HTMLDivElement>("#app")!;const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));function draw(){const current=state.accounts.find(a=>a.id===state.selected);const list=state.accounts.filter(a=>(filter==="all"||filter===a.status||(filter==="pinned"&&a.pinned))&&a.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.createdAt-a.createdAt);root.innerHTML=`<div class="layout"><aside><div class="brand"><b>M</b><div><strong>Muse Deck</strong><small>WORKSPACE</small></div></div><div class="label">ACCOUNTS <button id="add">＋</button></div><input id="search" placeholder="Search workspaces…" value="${esc(query)}"><nav>${["all","active","sleeping","pinned"].map(x=>`<button data-filter="${x}" class="${filter===x?"on":""}">${x}</button>`).join("")}</nav><div class="accounts">${list.map(a=>`<button data-id="${a.id}" class="account ${current?.id===a.id?"chosen":""}"><i>${esc(a.name[0]||"M")}</i><span>${esc(a.name)}<small>${a.status}</small></span><em>${a.pinned?"◆":""}</em></button>`).join("")}</div><footer>LOCAL PREVIEW · v0.1</footer></aside><main><header><div><small>YOUR WORKSPACE</small><h1>${current?esc(current.name):"Welcome"}</h1></div><span class="pill">PROTOTYPE</span></header><section class="route"><b>⌁</b><div><strong>Private route</strong><small>VPN routing is not enabled in this preview.</small></div><span>● Not connected</span></section>${current?`<section class="hero"><small>ACCOUNT WORKSPACE</small><h2>All your workspaces.<br>One calm place.</h2><p>Organise account profiles and switch between workspaces. Native isolated sessions are planned for the desktop milestone.</p><button id="open">Open muse.ai ↗</button><div class="orb">M</div></section><h3>Workspace controls</h3><section class="cards"><article><b>◉ Session</b><p>Current state: ${current.status}. This prototype stores labels only.</p><button id="sleep">${current.status==="active"?"Put to sleep":"Wake workspace"} →</button></article><article><b>◆ Quick access</b><p>${current.pinned?"Pinned to the top of your list.":"Pin this workspace for quick access."}</p><button id="pin">${current.pinned?"Unpin":"Pin workspace"} →</button></article><article><b>⛨ Privacy</b><p>Separate native profiles and encrypted credentials are planned, not active yet.</p><small>PLANNED</small></article></section>`:'<p>Select or add a workspace.</p>'}<footer class="disclaimer">Independent implementation · No credentials are stored in this preview</footer></main></div>`;bind()}function mutate(fn:(s:State)=>void){fn(state);save(state);draw()}function bind(){root.querySelectorAll<HTMLElement>("[data-filter]").forEach(e=>e.onclick=()=>{filter=e.dataset.filter||"all";draw()});root.querySelectorAll<HTMLElement>("[data-id]").forEach(e=>e.onclick=()=>mutate(s=>s.selected=e.dataset.id||null));const search=root.querySelector<HTMLInputElement>("#search")!;search.oninput=()=>{query=search.value;const pos=search.selectionStart||query.length;draw();const next=root.querySelector<HTMLInputElement>("#search")!;next.focus();next.setSelectionRange(pos,pos)};root.querySelector("#add")!.addEventListener("click",add);root.querySelector("#sleep")?.addEventListener("click",()=>mutate(s=>{const a=s.accounts.find(x=>x.id===s.selected);if(a)a.status=a.status==="active"?"sleeping":"active"}));root.querySelector("#pin")?.addEventListener("click",()=>mutate(s=>{const a=s.accounts.find(x=>x.id===s.selected);if(a)a.pinned=!a.pinned}));root.querySelector("#open")?.addEventListener("click",()=>window.open("https://muse.ai","_blank","noopener,noreferrer"))}function add(){const name=prompt("Workspace name");if(!name?.trim())return;mutate(s=>{const id=crypto.randomUUID();s.accounts.push({id,name:name.trim().slice(0,40),status:"active",pinned:false,createdAt:Date.now()});s.selected=id})}draw();
+import "./style.css";
+import { invoke } from "@tauri-apps/api/core";
+import { load, save, type State, type Account } from "./store";
+
+let state: State = load();
+let filter = "all";
+let query = "";
+const root = document.querySelector<HTMLDivElement>("#app")!;
+const isDesktop = "__TAURI_INTERNALS__" in window;
+
+const esc = (value: string) =>
+  value.replace(/[&<>"']/g, (char) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] || char,
+  );
+
+function draw() {
+  const current = state.accounts.find((account) => account.id === state.selected);
+  const list = state.accounts
+    .filter((account) =>
+      (filter === "all" || filter === account.status || (filter === "pinned" && account.pinned)) &&
+      account.name.toLowerCase().includes(query.toLowerCase()),
+    )
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt - a.createdAt);
+
+  root.innerHTML = `
+    <div class="layout">
+      <aside>
+        <div class="brand"><b>M</b><div><strong>Muse Deck</strong><small>WORKSPACE</small></div></div>
+        <div class="label">ACCOUNTS <button id="add">＋</button></div>
+        <input id="search" placeholder="Search workspaces…" value="${esc(query)}">
+        <nav>${["all", "active", "sleeping", "pinned"].map((item) =>
+          `<button data-filter="${item}" class="${filter === item ? "on" : ""}">${item}</button>`,
+        ).join("")}</nav>
+        <div class="accounts">${list.map((account) =>
+          `<button data-id="${esc(account.id)}" class="account ${current?.id === account.id ? "chosen" : ""}">
+            <i>${esc(account.name[0] || "M")}</i>
+            <span>${esc(account.name)}<small>${account.status}</small></span>
+            <em>${account.pinned ? "◆" : ""}</em>
+          </button>`,
+        ).join("")}</div>
+        <footer>${isDesktop ? "NATIVE DESKTOP · v0.2" : "BROWSER PREVIEW · v0.2"}</footer>
+      </aside>
+      <main>
+        <header><div><small>YOUR WORKSPACE</small><h1>${current ? esc(current.name) : "Welcome"}</h1></div><span class="pill">PHASE 2</span></header>
+        <section class="route"><b>⌁</b><div><strong>Private route</strong><small>VPN routing is not enabled. Account windows use isolated browser profiles.</small></div><span>● Not connected</span></section>
+        ${current ? `
+          <section class="hero">
+            <small>ACCOUNT WORKSPACE</small>
+            <h2>All your workspaces.<br>One calm place.</h2>
+            <p>Each account opens in its own native browser profile. Sign in separately; sessions stay separated.</p>
+            <button id="open">${isDesktop ? "Open isolated workspace ↗" : "Preview Muse.ai ↗"}</button>
+            <div class="orb">M</div>
+          </section>
+          <h3>Workspace controls</h3>
+          <section class="cards">
+            <article><b>◉ Session</b><p>Current state: ${current.status}. Account login is handled in its own browser profile.</p><button id="sleep">${current.status === "active" ? "Put to sleep" : "Wake workspace"} →</button></article>
+            <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
+            <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
+          </section>` : "<p>Select or add a workspace.</p>"}
+        <footer class="disclaimer">Independent implementation · Credentials are not stored by the workspace shell</footer>
+      </main>
+    </div>`;
+  bind(current);
+}
+
+function mutate(update: (value: State) => void) {
+  update(state);
+  save(state);
+  draw();
+}
+
+function bind(current?: Account) {
+  root.querySelectorAll<HTMLElement>("[data-filter]").forEach((element) =>
+    element.addEventListener("click", () => { filter = element.dataset.filter || "all"; draw(); }),
+  );
+  root.querySelectorAll<HTMLElement>("[data-id]").forEach((element) =>
+    element.addEventListener("click", () => mutate((value) => { value.selected = element.dataset.id || null; })),
+  );
+
+  const search = root.querySelector<HTMLInputElement>("#search")!;
+  search.addEventListener("input", () => {
+    query = search.value;
+    const position = search.selectionStart || query.length;
+    draw();
+    const next = root.querySelector<HTMLInputElement>("#search")!;
+    next.focus();
+    next.setSelectionRange(position, position);
+  });
+
+  root.querySelector("#add")?.addEventListener("click", add);
+  root.querySelector("#sleep")?.addEventListener("click", () => mutate((value) => {
+    const account = value.accounts.find((item) => item.id === value.selected);
+    if (account) account.status = account.status === "active" ? "sleeping" : "active";
+  }));
+  root.querySelector("#pin")?.addEventListener("click", () => mutate((value) => {
+    const account = value.accounts.find((item) => item.id === value.selected);
+    if (account) account.pinned = !account.pinned;
+  }));
+  root.querySelector("#open")?.addEventListener("click", async () => {
+    if (!current) return;
+    if (!isDesktop) {
+      window.open("https://muse.ai", "_blank", "noopener,noreferrer");
+      return;
+    }
+    try {
+      await invoke("open_account_workspace", { accountId: current.id, accountName: current.name });
+    } catch (error) {
+      alert(`Could not open isolated account window: ${String(error)}`);
+    }
+  });
+}
+
+function add() {
+  const name = prompt("Workspace name");
+  if (!name?.trim()) return;
+  mutate((value) => {
+    const id = crypto.randomUUID();
+    value.accounts.push({
+      id,
+      name: name.trim().slice(0, 40),
+      status: "active",
+      pinned: false,
+      createdAt: Date.now(),
+    });
+    value.selected = id;
+  });
+}
+
+draw();
