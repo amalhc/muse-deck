@@ -23,7 +23,10 @@ impl Tunnel {
         let parsed = parse_wireguard_config(config_text)?;
         let summary = parsed.summary();
         if !summary.full_tunnel {
-            return Err("This VPN profile does not include a default route (0.0.0.0/0 or ::/0); refusing to route account traffic through a partial tunnel.".into());
+            return Err("This VPN profile must include both IPv4 and IPv6 default routes; refusing a partial tunnel.".into());
+        }
+        if summary.dns_servers.is_empty() {
+            return Err("This VPN profile has no DNS server. Add a literal DNS IP to prevent fallback to system DNS.".into());
         }
 
         let http_port = reserve_loopback_port()?;
