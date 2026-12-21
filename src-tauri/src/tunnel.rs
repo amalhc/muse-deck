@@ -11,7 +11,6 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 pub struct Tunnel {
     child: Child,
@@ -35,6 +34,8 @@ impl Tunnel {
         fs::create_dir_all(&runtime_dir).map_err(|e| format!("Cannot create tunnel runtime directory: {e}"))?;
         set_private_dir(&runtime_dir)?;
 
+        let private_key = parsed.private_key_for_process();
+        let preshared_key = parsed.preshared_key_for_process();
         let config_text = parsed.to_wireproxy_config(socks_port);
         let config_path = runtime_dir.join(format!("wireproxy-{}.conf", Uuid::new_v4()));
         write_private_config(&config_path, &config_text)?;
@@ -42,16 +43,20 @@ impl Tunnel {
         let binary = app.path().resolve_external_bin("wireproxy")
             .map_err(|e| format!("Bundled wireproxy binary is unavailable. Run npm run fetch:wireproxy before building: {e}"))?;
         let info_addr = format!("127.0.0.1:{health_port}");
-        let mut child = match Command::new(binary)
+        let mut command = Command::new(binary);
+        command
             .arg("-c")
             .arg(&config_path)
             .arg("-i")
             .arg(&info_addr)
+            .env("MUSE_DECK_WG_PRIVATE_KEY", private_key.as_str())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
+            .stderr(Stdio::null());
+        if let Some(key) = &preshared_key {
+            command.env("MUSE_DECK_WG_PRESHARED_KEY", key.as_str());
+        }
+        let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
                 let _ = fs::remove_file(&config_path);
@@ -65,6 +70,10 @@ impl Tunnel {
             let _ = fs::remove_file(&config_path);
             return Err(error);
         }
+
+        // The sidecar has parsed the config once its local SOCKS5 listener is live.
+        // Remove the non-secret temporary config immediately after startup.
+        let _ = fs::remove_file(&config_path);
 
         Ok(Self {
             child,
