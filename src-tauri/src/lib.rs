@@ -289,7 +289,7 @@ fn save_wireguard_profile(
     app: tauri::AppHandle,
     profile_name: String,
     config_text: String,
- ) -> Result<vault::StoredProfile, String> {
+) -> Result<vault::StoredProfile, String> {
     let secret_text = Zeroizing::new(config_text);
     vault::save_profile(&app, &profile_name, secret_text.as_str())
 }
