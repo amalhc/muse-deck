@@ -390,7 +390,7 @@ pub fn run() {
                 .app
                 .windows
                 .first()
-                .ok_or("missing main window configuration")?;
+                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "missing main window configuration"))?;
             let mut builder = WebviewWindowBuilder::from_config(app.handle(), window_config)?;
             #[cfg(target_os = "windows")]
             {
