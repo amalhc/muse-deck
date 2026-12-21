@@ -431,6 +431,15 @@ mod tests {
     }
 
     #[test]
+    fn loopback_targets_stay_local_during_blocked_routes() {
+        assert!(is_loopback_host("localhost"));
+        assert!(is_loopback_host("ipc.localhost"));
+        assert!(is_loopback_host("127.0.0.1"));
+        assert!(is_loopback_host("::1"));
+        assert!(!is_loopback_host("example.com"));
+    }
+
+    #[test]
     fn parses_connect_authorities_safely() {
         assert_eq!(parse_authority("example.com:443").unwrap(), ("example.com".into(), 443));
         assert_eq!(parse_authority("[2001:db8::1]:8443").unwrap(), ("2001:db8::1".into(), 8443));
