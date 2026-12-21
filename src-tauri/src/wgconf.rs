@@ -70,11 +70,19 @@ impl WireGuardConfig {
         (self.private_key.len(), self.public_key.len())
     }
 
+    pub fn private_key_for_process(&self) -> Zeroizing<String> {
+        Zeroizing::new(self.private_key.clone())
+    }
+
+    pub fn preshared_key_for_process(&self) -> Option<Zeroizing<String>> {
+        self.preshared_key.as_ref().map(|key| Zeroizing::new(key.clone()))
+    }
+
     pub fn to_wireproxy_config(&self, socks_port: u16) -> Zeroizing<String> {
         use std::fmt::Write as _;
         let mut output = String::new();
         let _ = writeln!(output, "[Interface]");
-        let _ = writeln!(output, "PrivateKey = {}", self.private_key);
+        let _ = writeln!(output, "PrivateKey = $MUSE_DECK_WG_PRIVATE_KEY");
         let _ = writeln!(output, "Address = {}", self.addresses.join(", "));
         if !self.dns.is_empty() {
             let _ = writeln!(output, "DNS = {}", self.dns.join(", "));
@@ -88,7 +96,7 @@ impl WireGuardConfig {
         let _ = writeln!(output, "[Peer]");
         let _ = writeln!(output, "PublicKey = {}", self.public_key);
         if let Some(key) = &self.preshared_key {
-            let _ = writeln!(output, "PresharedKey = {key}");
+            let _ = writeln!(output, "PresharedKey = $MUSE_DECK_WG_PRESHARED_KEY");
         }
         let endpoint = if self.endpoint_host.parse::<std::net::Ipv6Addr>().is_ok() {
             format!("[{}]:{}", self.endpoint_host, self.endpoint_port)
