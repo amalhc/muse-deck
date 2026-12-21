@@ -107,6 +107,9 @@ impl WireGuardConfig {
         let _ = writeln!(output, "AllowedIPs = {}", self.allowed_ips.join(", "));
         let _ = writeln!(output, "PersistentKeepalive = {}", self.keepalive);
         let _ = writeln!(output);
+        let _ = writeln!(output, "[Resolve]");
+        let _ = writeln!(output, "ResolveStrategy = auto");
+        let _ = writeln!(output);
         let _ = writeln!(output, "[http]");
         let _ = writeln!(output, "BindAddress = 127.0.0.1:{http_port}");
         Zeroizing::new(output)
