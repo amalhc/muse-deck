@@ -57,3 +57,38 @@ Android may be called supported only after all of the following are true:
 
 Until these gates pass, Android builds (if produced) must be labeled preview-only and must
 not advertise VPN protection.
+
+## Repository audit (2026-12-22)
+
+The current source confirms these are implementation blockers, not just future enhancements:
+
+- `src-tauri/src/lib.rs` declares `vault`, `forwarder`, and `tunnel` unconditionally.
+  Its `run()` starts the local HTTP forwarder and tunnel monitor before building the UI.
+  The Android entry point therefore needs a separate mobile runtime; simply invoking the
+  current desktop `run()` would start the wrong networking architecture.
+- `src-tauri/src/tunnel.rs` launches the bundled `wireproxy` executable with
+  `Command::new`. That process model and its desktop sidecar are not an Android
+  `VpnService` implementation.
+- `src-tauri/src/vault.rs` calls `keyring::Entry` directly. The current
+  `src-tauri/Cargo.toml` pins keyring 3 with Apple, Windows, and Linux Secret Service
+  features; there is no Android credential-store backend configured.
+- `src-tauri/build.rs` currently registers the desktop command set globally. The build
+  manifest and invoke-handler list must be split by target so mobile never exposes commands
+  whose implementation is desktop-only.
+- The current account workspace uses native desktop webview windows. Android needs a
+  separately designed account container with a strict privilege boundary; reusing the
+  privileged main webview for remote account content is not acceptable.
+
+### Safe implementation order
+
+1. Split the current desktop runtime into a desktop-only module without changing its
+   behavior; add a minimal Android entry point that does not start the forwarder, sidecar,
+   or desktop tunnel monitor.
+2. Split Cargo dependencies and Tauri command registration by target. Keep Android VPN
+   commands unavailable until the native service is actually implemented.
+3. Generate the Tauri Android project and add an Android debug-build CI job. Treat compile
+   success as a shell milestone only, not as VPN support.
+4. Implement and test the Android credential-store adapter, then the native VPN service and
+   account-session isolation independently.
+5. Enable Android UI controls only after their corresponding native capabilities pass the
+   release gates above.
