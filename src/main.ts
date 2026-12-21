@@ -6,9 +6,9 @@ let state: State = load();
 let filter = "all";
 let query = "";
 type WireGuardProfile = { id: string; name: string; endpointHost: string; endpointPort: number; addressCount: number; dnsServers: string[]; fullTunnel: boolean; hasPresharedKey: boolean; mtu: number | null; persistentKeepalive: number };
-type RouteStatus = { phase: string; profileId: string | null; directIp: string | null; exitIp: string | null; error: string | null };
+type RouteStatus = { generation: number; phase: string; profileId: string | null; directIp: string | null; exitIp: string | null; error: string | null };
 let vpnProfiles: WireGuardProfile[] = [];
-let routeStatus: RouteStatus = { phase: "direct", profileId: null, directIp: null, exitIp: null, error: null };
+let routeStatus: RouteStatus = { generation: 0, phase: "direct", profileId: null, directIp: null, exitIp: null, error: null };
 const root = document.querySelector<HTMLDivElement>("#app")!;
 const isDesktop = "__TAURI_INTERNALS__" in window;
 
@@ -139,7 +139,7 @@ function bind(current?: Account) {
     element.addEventListener("click", async () => {
       const id = element.dataset.wgConnect;
       if (!id || !isDesktop) return;
-      routeStatus = { phase: "connecting", profileId: id, directIp: null, exitIp: null, error: null };
+      routeStatus = { generation: routeStatus.generation + 1, phase: "connecting", profileId: id, directIp: null, exitIp: null, error: null };
       draw();
       try {
         routeStatus = await invoke<RouteStatus>("connect_wireguard_profile", { profileId: id });
