@@ -357,6 +357,18 @@ PersistentKeepalive = 25
 ";
 
     #[test]
+    fn generated_sidecar_config_uses_environment_key_placeholders() {
+        let config = parse_wireguard_config(VALID).unwrap();
+        let generated = config.to_wireproxy_config(25344);
+        assert!(generated.contains("PrivateKey = $MUSE_DECK_WG_PRIVATE_KEY"));
+        assert!(generated.contains("PresharedKey = $MUSE_DECK_WG_PRESHARED_KEY"));
+        assert!(!generated.contains("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
+        assert!(generated.contains("[http]"));
+        assert!(generated.contains("ResolveStrategy = auto"));
+        assert!(generated.contains("BindAddress = 127.0.0.1:25344"));
+    }
+
+    #[test]
     fn parses_valid_config_without_exposing_keys_in_summary() {
         let config = parse_wireguard_config(VALID).unwrap();
         let summary = config.summary();
