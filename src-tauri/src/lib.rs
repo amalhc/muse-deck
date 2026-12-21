@@ -4,17 +4,174 @@ use uuid::Uuid;
 mod wgconf;
 mod vault;
 mod forwarder;
-use forwarder::Forwarder;
-use std::sync::Arc;
+mod tunnel;
+use forwarder::{Forwarder, Upstream};
+use tunnel::{probe_public_ip, Tunnel};
+use serde::Serialize;
+use std::sync::{Arc, Mutex};
+use std::{thread, time::Duration};
 use tauri::State;
 use zeroize::Zeroizing;
 
 #[derive(Clone)]
 struct AppState {
     forwarder: Arc<Forwarder>,
+    tunnel: Arc<Mutex<Option<Tunnel>>>,
+    route: Arc<Mutex<RouteStatus>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RouteStatus {
+    phase: String,
+    profile_id: Option<String>,
+    direct_ip: Option<String>,
+    exit_ip: Option<String>,
+    error: Option<String>,
+}
+
+impl RouteStatus {
+    fn direct() -> Self {
+        Self {
+            phase: "direct".into(),
+            profile_id: None,
+            direct_ip: None,
+            exit_ip: None,
+            error: None,
+        }
+    }
 }
 
 
+
+
+#[tauri::command]
+fn get_route_status(state: State<'_, AppState>) -> RouteStatus {
+    state.route.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+#[tauri::command]
+fn connect_wireguard_profile(
+    app: tauri::AppHandle,
+    profile_id: String,
+    state: State<'_, AppState>,
+) -> Result<RouteStatus, String> {
+    state.forwarder.set_mode(Upstream::Blocked);
+    hide_account_windows(&app);
+    if let Some(mut previous) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        previous.stop();
+    }
+    *state.route.lock().unwrap_or_else(|e| e.into_inner()) = RouteStatus {
+        phase: "connecting".into(),
+        profile_id: Some(profile_id.clone()),
+        direct_ip: None,
+        exit_ip: None,
+        error: None,
+    };
+
+    let result = (|| {
+        let config = vault::load_profile_config(&app, &profile_id)?;
+        let direct_ip = probe_public_ip(None)?;
+        let tunnel = Tunnel::start(&app, &config)?;
+        let exit_ip = probe_public_ip(Some(&tunnel.proxy_url()))?;
+        if direct_ip == exit_ip {
+            return Err("VPN exit IP matches the direct connection; refusing to mark the tunnel connected.".to_string());
+        }
+        Ok((tunnel, direct_ip, exit_ip))
+    })();
+
+    match result {
+        Ok((mut tunnel, direct_ip, exit_ip)) => {
+            if !tunnel.is_running()? {
+                return Err("WireGuard sidecar stopped before route activation.".into());
+            }
+            let port = tunnel.socks_port();
+            *state.tunnel.lock().unwrap_or_else(|e| e.into_inner()) = Some(tunnel);
+            state.forwarder.set_mode(Upstream::Socks5 {
+                host: "127.0.0.1".into(),
+                port,
+            });
+            let status = RouteStatus {
+                phase: "connected".into(),
+                profile_id: Some(profile_id),
+                direct_ip: Some(direct_ip),
+                exit_ip: Some(exit_ip),
+                error: None,
+            };
+            *state.route.lock().unwrap_or_else(|e| e.into_inner()) = status.clone();
+            show_account_windows(&app);
+            Ok(status)
+        }
+        Err(error) => {
+            let status = RouteStatus {
+                phase: "failed".into(),
+                profile_id: Some(profile_id),
+                direct_ip: None,
+                exit_ip: None,
+                error: Some(error.clone()),
+            };
+            *state.route.lock().unwrap_or_else(|e| e.into_inner()) = status;
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+fn disconnect_wireguard(state: State<'_, AppState>, app: tauri::AppHandle) -> RouteStatus {
+    state.forwarder.set_mode(Upstream::Blocked);
+    hide_account_windows(&app);
+    if let Some(mut tunnel) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        tunnel.stop();
+    }
+    state.forwarder.set_mode(Upstream::Direct);
+    let status = RouteStatus::direct();
+    *state.route.lock().unwrap_or_else(|e| e.into_inner()) = status.clone();
+    show_account_windows(&app);
+    status
+}
+
+fn hide_account_windows(app: &tauri::AppHandle) {
+    for (label, window) in app.webview_windows() {
+        if label.starts_with("account-") {
+            let _ = window.hide();
+        }
+    }
+}
+
+fn show_account_windows(app: &tauri::AppHandle) {
+    for (label, window) in app.webview_windows() {
+        if label.starts_with("account-") {
+            let _ = window.show();
+        }
+    }
+}
+
+fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
+    let _ = thread::Builder::new()
+        .name("muse-deck-tunnel-monitor".into())
+        .spawn(move || loop {
+            thread::sleep(Duration::from_secs(3));
+            let mut tunnel_guard = state.tunnel.lock().unwrap_or_else(|e| e.into_inner());
+            let stopped = match tunnel_guard.as_mut() {
+                Some(tunnel) => !tunnel.is_running().unwrap_or(false),
+                None => false,
+            };
+            if stopped {
+                state.forwarder.set_mode(Upstream::Blocked);
+                if let Some(mut tunnel) = tunnel_guard.take() {
+                    tunnel.stop();
+                }
+                hide_account_windows(&app);
+                *state.route.lock().unwrap_or_else(|e| e.into_inner()) = RouteStatus {
+                    phase: "failed".into(),
+                    profile_id: None,
+                    direct_ip: None,
+                    exit_ip: None,
+                    error: Some("WireGuard sidecar exited unexpectedly. Traffic is blocked.".into()),
+                };
+            }
+        });
+}
 
 #[tauri::command]
 fn save_wireguard_profile(
@@ -143,11 +300,16 @@ async fn forget_account_profile(app: tauri::AppHandle, account_id: String) -> Re
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let forwarder = Forwarder::start().expect("failed to start local SOCKS5 forwarder");
-    let state = AppState { forwarder: Arc::clone(&forwarder) };
+    let state = AppState {
+        forwarder: Arc::clone(&forwarder),
+        tunnel: Arc::new(Mutex::new(None)),
+        route: Arc::new(Mutex::new(RouteStatus::direct())),
+    };
 
     tauri::Builder::default()
         .manage(state)
         .setup(|app| {
+            start_tunnel_monitor(app.handle().clone(), app.state::<AppState>().inner().clone());
             let window_config = app
                 .config()
                 .app
@@ -170,7 +332,10 @@ pub fn run() {
             forget_account_profile,
             save_wireguard_profile,
             list_wireguard_profiles,
-            remove_wireguard_profile
+            remove_wireguard_profile,
+            get_route_status,
+            connect_wireguard_profile,
+            disconnect_wireguard
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Muse Deck");
