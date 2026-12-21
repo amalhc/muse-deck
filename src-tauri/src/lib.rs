@@ -255,7 +255,7 @@ fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
                     Ok(exit_ip) if Some(exit_ip.as_str()) != route_snapshot.direct_ip.as_deref() => {
                         consecutive_failures = 0;
                         let mut route = state.route.lock().unwrap_or_else(|e| e.into_inner());
-                        if route.phase == "connected" {
+                        if route.phase == "connected" && route.generation == route_snapshot.generation {
                             route.exit_ip = Some(exit_ip);
                         }
                     }
