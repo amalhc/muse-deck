@@ -43,6 +43,7 @@ function draw() {
       <main>
         <header><div><small>YOUR WORKSPACE</small><h1>${current ? esc(current.name) : "Welcome"}</h1></div><span class="pill">PHASE 2</span></header>
         <section class="route"><b>⌁</b><div><strong>Private route</strong><small>VPN routing is not enabled. Account windows use isolated browser profiles.</small></div><span>● Not connected</span></section>
+        <input id="wg-config" type="file" accept=".conf,text/plain" hidden>
         ${current ? `
           <section class="hero">
             <small>ACCOUNT WORKSPACE</small>
@@ -57,6 +58,7 @@ function draw() {
             <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
             <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
             <article><b>⌫ Remove workspace</b><p>Delete this account label and its local browser profile. Close its account window first.</p><button id="forget">Remove workspace →</button></article>
+            <article><b>⇧ WireGuard profile</b><p>Validate a provider .conf file. This preview does not save keys or start a VPN yet.</p><button id="import-wg">Validate .conf →</button></article>
           </section>` : "<p>Select or add a workspace.</p>"}
         <footer class="disclaimer">Independent implementation · Credentials are not stored by the workspace shell</footer>
       </main>
@@ -115,6 +117,38 @@ function bind(current?: Account) {
     const account = value.accounts.find((item) => item.id === value.selected);
     if (account) account.pinned = !account.pinned;
   }));
+  root.querySelector("#import-wg")?.addEventListener("click", () => {
+    if (!isDesktop) {
+      alert("WireGuard config validation is available in the native desktop build.");
+      return;
+    }
+    root.querySelector<HTMLInputElement>("#wg-config")?.click();
+  });
+  root.querySelector<HTMLInputElement>("#wg-config")?.addEventListener("change", async (event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const configText = await file.text();
+      const summary = await invoke<{
+        endpointHost: string;
+        endpointPort: number;
+        addressCount: number;
+        dnsServers: string[];
+        hasPresharedKey: boolean;
+        fullTunnel: boolean;
+        mtu: number | null;
+        persistentKeepalive: number;
+      }>("validate_wireguard_config", { configText });
+      alert(
+        `WireGuard config is valid.\\nEndpoint: ${summary.endpointHost}:${summary.endpointPort}\\nAddresses: ${summary.addressCount}\\nDNS: ${summary.dnsServers.join(", ") || "not set"}\\nFull tunnel: ${summary.fullTunnel ? "yes" : "no"}\\n\\nThe config has NOT been saved and VPN is NOT connected in this build.`,
+      );
+    } catch (error) {
+      alert(`Config rejected: ${String(error)}`);
+    } finally {
+      input.value = "";
+    }
+  });
   root.querySelector("#forget")?.addEventListener("click", async () => {
     if (!current) return;
     const accepted = confirm(`Remove "${current.name}" and delete its local Muse browser profile? This signs that profile out on this device.`);
