@@ -463,6 +463,35 @@ mod tests {
     }
 
     #[test]
+    fn authenticates_http_connect_to_wireguard_sidecar() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut headers = Vec::new();
+            while !headers.ends_with(b"\\r\\n\\r\\n") {
+                let mut byte = [0u8; 1];
+                stream.read_exact(&mut byte).unwrap();
+                headers.push(byte[0]);
+            }
+            let headers = String::from_utf8(headers).unwrap();
+            assert!(headers.contains("CONNECT example.com:443"));
+            assert!(headers.contains("Proxy-Authorization: Basic dXNlcjpwYXNz"));
+            stream.write_all(b"HTTP/1.1 200 Connection Established\\r\\n\\r\\n").unwrap();
+            let mut payload = [0u8; 4];
+            stream.read_exact(&mut payload).unwrap();
+            assert_eq!(&payload, b"ping");
+            stream.write_all(b"pong").unwrap();
+        });
+        let mut tunnel = connect_upstream_http("127.0.0.1", port, "user", "pass", "example.com", 443).unwrap();
+        tunnel.write_all(b"ping").unwrap();
+        let mut response = [0u8; 4];
+        tunnel.read_exact(&mut response).unwrap();
+        assert_eq!(&response, b"pong");
+        worker.join().unwrap();
+    }
+
+    #[test]
     fn converts_absolute_http_proxy_urls_to_origin_form() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
