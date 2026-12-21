@@ -156,6 +156,16 @@ jobs:
         run: npm install
       - name: Generate Tauri Android project
         run: npm run tauri -- android init --ci --skip-targets-install
+      - name: Archive generated Android project for native implementation review
+        uses: actions/upload-artifact@v4
+        with:
+          name: muse-deck-android-source-preview
+          path: |
+            src-tauri/gen/android/**
+            !src-tauri/gen/android/**/.gradle/**
+            !src-tauri/gen/android/**/build/**
+          if-no-files-found: error
+          retention-days: 14
       - name: Build Android preview APK
         run: npm run tauri -- android build --debug --apk --target aarch64 --ci
       - uses: actions/upload-artifact@v4
