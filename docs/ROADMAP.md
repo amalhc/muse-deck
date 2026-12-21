@@ -7,7 +7,7 @@
 - [x] Phase 3 vault implementation — AES-256-GCM encrypted profile files, random nonce per save, OS keychain master key, secure Unix file permissions, and no plaintext fallback.
 - [x] Phase 4 implementation baseline — pinned wireproxy sidecar downloader, local HTTP CONNECT forwarder with blocked/direct/tunnel modes, exit-IP verification, and process/health fail-closed handling.
 - [ ] Phase 2–4 verification — Windows/macOS/Linux builds, real Muse login/OAuth popup tests, keychain runtime tests, tunnel connection tests, DNS leak tests, and active-route switch tests.
-- [ ] Phase 4 hardening — OS firewall/kill switch, DNS leak test harness, sidecar crash recovery, stale tunnel cleanup, and signed release artifacts.
+- [ ] Phase 4 hardening — OS firewall/kill switch, DNS leak test harness, macOS sidecar crash recovery, stale tunnel cleanup, and signed release artifacts.
 - [ ] Phase 5 — timezone/language synchronization and Android VPN implementation.
 - [ ] Phase 6 — end-to-end tests, security review, privacy review, and production release.
 
