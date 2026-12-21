@@ -3,7 +3,17 @@ use uuid::Uuid;
 
 mod wgconf;
 mod vault;
+mod forwarder;
+use forwarder::Forwarder;
+use std::sync::Arc;
+use tauri::State;
 use zeroize::Zeroizing;
+
+#[derive(Clone)]
+struct AppState {
+    forwarder: Arc<Forwarder>,
+}
+
 
 
 #[tauri::command]
@@ -43,6 +53,7 @@ fn open_account_workspace(
     app: tauri::AppHandle,
     account_id: String,
     account_name: String,
+    state: State<'_, AppState>,
 ) -> Result<(), String> {
     let label = account_window_label(&account_id)?;
     if let Some(window) = app.get_webview_window(&label) {
@@ -59,7 +70,8 @@ fn open_account_workspace(
     let builder = WebviewWindowBuilder::new(&app, &label, url)
         .title(format!("Muse — {}", account_name.chars().take(48).collect::<String>()))
         .inner_size(1100.0, 760.0)
-        .resizable(true);
+        .resizable(true)
+        .proxy_url(url::Url::parse(&state.forwarder.proxy_url()).map_err(|e| e.to_string())?);
 
     // profile_identifier is supported by Tauri 2.13+ on Windows and macOS.
     #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -130,7 +142,28 @@ async fn forget_account_profile(app: tauri::AppHandle, account_id: String) -> Re
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let forwarder = Forwarder::start().expect("failed to start local SOCKS5 forwarder");
+    let state = AppState { forwarder: Arc::clone(&forwarder) };
+
     tauri::Builder::default()
+        .manage(state)
+        .setup(|app| {
+            let window_config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .ok_or("missing main window configuration")?;
+            let mut builder = WebviewWindowBuilder::from_config(app.handle(), window_config)?;
+            #[cfg(target_os = "windows")]
+            {
+                let state = app.state::<AppState>();
+                let proxy = url::Url::parse(&state.forwarder.proxy_url())?;
+                builder = builder.proxy_url(proxy);
+            }
+            builder.build()?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_account_workspace,
             hide_account_workspace,
