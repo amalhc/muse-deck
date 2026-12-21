@@ -62,30 +62,28 @@ not advertise VPN protection.
 
 The current source confirms these are implementation blockers, not just future enhancements:
 
-- `src-tauri/src/lib.rs` declares `vault`, `forwarder`, and `tunnel` unconditionally.
-  Its `run()` starts the local HTTP forwarder and tunnel monitor before building the UI.
-  The Android entry point therefore needs a separate mobile runtime; simply invoking the
-  current desktop `run()` would start the wrong networking architecture.
+- `src-tauri/src/lib.rs` now gates `vault`, `forwarder`, `tunnel`, and `wgconf` behind
+  `cfg(not(target_os = "android"))` and exports a separate Android entry point. The Android
+  entry point is intentionally only a preview shell; it does not implement VPN behavior.
 - `src-tauri/src/tunnel.rs` launches the bundled `wireproxy` executable with
   `Command::new`. That process model and its desktop sidecar are not an Android
   `VpnService` implementation.
 - `src-tauri/src/vault.rs` calls `keyring::Entry` directly. The current
   `src-tauri/Cargo.toml` pins keyring 3 with Apple, Windows, and Linux Secret Service
   features; there is no Android credential-store backend configured.
-- `src-tauri/build.rs` currently registers the desktop command set globally. The build
-  manifest and invoke-handler list must be split by target so mobile never exposes commands
-  whose implementation is desktop-only.
-- The current account workspace uses native desktop webview windows. Android needs a
+- `src-tauri/build.rs` now emits an empty Tauri command permission list for Android and
+  registers the desktop command set only for non-Android targets. Keep the runtime invoke
+  handler and generated permissions aligned as native mobile features are introduced.
+- The current account workspace uses native desktop webview windows. Android still needs a
   separately designed account container with a strict privilege boundary; reusing the
   privileged main webview for remote account content is not acceptable.
 
 ### Safe implementation order
 
-1. Split the current desktop runtime into a desktop-only module without changing its
-   behavior; add a minimal Android entry point that does not start the forwarder, sidecar,
-   or desktop tunnel monitor.
-2. Split Cargo dependencies and Tauri command registration by target. Keep Android VPN
-   commands unavailable until the native service is actually implemented.
+1. Preserve the desktop-only runtime boundary and keep Android's preview entry point free
+   of the forwarder, sidecar, and desktop tunnel monitor.
+2. Keep Cargo dependencies and Tauri command registration target-gated. Android VPN
+   commands must remain unavailable until the native service is actually implemented.
 3. Generate the Tauri Android project and add an Android debug-build CI job. Treat compile
    success as a shell milestone only, not as VPN support.
 4. Implement and test the Android credential-store adapter, then the native VPN service and
