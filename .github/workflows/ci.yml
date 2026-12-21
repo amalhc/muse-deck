@@ -156,6 +156,8 @@ jobs:
         run: npm install
       - name: Generate Tauri Android project
         run: npm run tauri -- android init --ci --skip-targets-install
+      - name: Prepare generated project with official WireGuard tunnel library
+        run: node scripts/prepare-android-project.mjs
       - name: Archive generated Android project for native implementation review
         uses: actions/upload-artifact@v4
         with:
