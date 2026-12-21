@@ -404,3 +404,53 @@ mod tests {
         assert!(parse_authority("[not-ipv6]:443").is_err());
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn blocked_route_rejects_connect_requests() {
+        let proxy = Forwarder::start().unwrap();
+        proxy.set_mode(Upstream::Blocked);
+        let mut client = TcpStream::connect(("127.0.0.1", proxy.port())).unwrap();
+        client
+            .write_all(b"CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com:443\\r\\n\\r\\n")
+            .unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 503 Route Blocked"));
+    }
+
+    #[test]
+    fn parses_connect_authorities_safely() {
+        assert_eq!(parse_authority("example.com:443").unwrap(), ("example.com".into(), 443));
+        assert_eq!(parse_authority("[2001:db8::1]:8443").unwrap(), ("2001:db8::1".into(), 8443));
+        assert!(parse_authority("example.com").is_err());
+        assert!(parse_authority("example.com:0").is_err());
+        assert!(parse_authority("bad\\r\\nheader:443").is_err());
+    }
+
+    #[test]
+    fn converts_absolute_http_proxy_urls_to_origin_form() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_http_request(&mut stream).unwrap()
+        });
+        let mut client = TcpStream::connect(address).unwrap();
+        client
+            .write_all(b"GET http://example.com/path?q=1 HTTP/1.1\\r\\nHost: example.com\\r\\nProxy-Authorization: secret\\r\\n\\r\\n")
+            .unwrap();
+        let request = worker.join().unwrap();
+        assert_eq!(request.host, "example.com");
+        assert_eq!(request.port, 80);
+        assert!(!request.connect);
+        let forwarded = String::from_utf8(request.forwarded_headers).unwrap();
+        assert!(forwarded.starts_with("GET /path?q=1 HTTP/1.1"));
+        assert!(!forwarded.to_ascii_lowercase().contains("proxy-authorization"));
+    }
+}
