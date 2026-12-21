@@ -1,21 +1,22 @@
 # Muse Deck — independent rebuild
 
-An independent implementation inspired by the publicly described product concepts in [moccalatte/muse-deck](https://github.com/moccalatte/muse-deck). This repository is a clean implementation; it does not copy upstream source files or assets.
+An independent implementation inspired by the public project concept in [moccalatte/muse-deck](https://github.com/moccalatte/muse-deck). This repository is a clean-room implementation and does not copy upstream source files or assets.
 
-## Status
+## Current implementation
 
-**Phase 1 foundation:** responsive account workspace UI, local non-secret account labels, search, filters, selection, pinning, sleep/wake controls, and a Tauri 2 / Rust desktop shell.
+- Responsive account workspace dashboard with account labels, search, filters, pinning, and local UI state.
+- Native Tauri windows for Muse accounts.
+- Persistent, isolated WebView profile per account:
+  - Windows: WebView2 profile identifier (WebView2 Runtime 101+).
+  - macOS: WebKit profile identifier (macOS 14+).
+  - Linux: separate WebView data directory per account.
+- Account windows open only to the fixed initial URL https://muse.ai.
+- Tauri custom commands are enrolled in the ACL manifest and granted only to the trusted local shell capability. Account webviews receive no capability.
+- Hide/wake controls for native account windows.
 
-**Phase 2 implementation committed:** native account windows with a stable, isolated browser profile per account. Windows and macOS use Tauri profile identifiers; Linux uses per-account WebView data directories. Account windows are not granted the shell's Tauri capability. The native account destination is restricted to https://muse.ai.
+## Not yet complete
 
-**Not implemented yet:** VPN routing, WireGuard, kill switch, exit-IP verification, OS keychain integration, Android VPN support, and production release packaging. The route panel is a placeholder and does not claim to protect traffic.
-
-## Stack
-
-- TypeScript + Vite
-- Tauri 2 + Rust desktop shell
-- Per-account native WebView profiles
-- Browser local storage for non-secret workspace metadata only
+This is not yet a full replacement for Muse Deck. In particular, it does **not** implement WireGuard/VPN, importing .conf files, kill-switch/firewall enforcement, DNS leak protection, exit-IP verification, automatic timezone/language matching, Android VPN support, or signed production installers. The route panel is intentionally marked as not connected and does not protect traffic.
 
 ## Development
 
@@ -26,19 +27,19 @@ npm run typecheck
 npm run build
 ```
 
-Desktop shell (requires Rust, Tauri platform prerequisites, and a supported system WebView):
+Desktop app (requires Rust, Tauri platform prerequisites, and a supported system WebView):
 
 ```sh
 npm run tauri -- dev
 npm run tauri -- build
 ```
 
-## Security
+## Security notes
 
 - Never commit passwords, session cookies, VPN configs, private keys, or tokens.
-- Never put credentials in browser local storage or shell frontend state.
-- Each native account window uses a separate browser profile.
-- External account windows do not receive the shell's Tauri IPC capability.
-- VPN must remain fail-closed: do not show Connected or unblock traffic until tunnel health and exit-IP verification both pass.
+- The shell stores only account labels and UI state in browser local storage.
+- Muse login and cookies stay inside the platform's isolated WebView profile.
+- Account windows have no Tauri capability; only the trusted shell is allowed to invoke account-management commands.
+- Do not use this build as a VPN or region-bypass tool. No traffic is routed through a tunnel.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md). MIT licensed.
