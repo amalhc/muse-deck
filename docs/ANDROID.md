@@ -113,7 +113,7 @@ this refactor before the Android project scaffold and Android-specific build job
 ## Android preview CI milestone (2026-12-22)
 
 - Workflow job: `android-preview` on Ubuntu.
-- Toolchain: Java 21, Android SDK/Build Tools 37, NDK 27.2, and Rust target `aarch64-linux-android`.
+- Toolchain: Java 21, Android SDK Platform/Build Tools 36, NDK 27.2, and Rust target `aarch64-linux-android`.
 - The job runs `tauri android init --ci`, then builds a debug APK for the arm64 ABI and uploads it as `muse-deck-android-preview`.
 - The generated Android project currently exists only in the CI runner. Once the job passes, its generated native project should be reviewed and committed before adding Kotlin VPN or Keystore implementation.
 - The artifact must be labeled preview-only. It has no Android VPN service, no TUN data plane, and no Android Keystore vault integration.
