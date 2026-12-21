@@ -152,3 +152,18 @@ The Android pipeline now performs two explicit checks in addition to compiling t
 - `scripts/verify-android-vpn-manifest.mjs` scans Gradle's merged manifests after the APK build and requires the official `GoBackend$VpnService`, `BIND_VPN_SERVICE` protection, and `android.net.VpnService` intent action.
 
 These checks prove that the dependency is wired into the Android build and that its VPN service is present in the merged manifest. They do **not** prove that a tunnel can connect; runtime permission flow, native command bridge, secure profile storage, network routing, and real-device tests remain outstanding.
+
+## Native WireGuard runtime adapter scaffold (2026-12-22)
+
+The generated Android project preparation now writes `MuseWireGuardRuntime.kt` into the generated app namespace. The adapter:
+
+- Constructs the official `GoBackend` with the application context.
+- Exposes the Android VPN consent intent through `VpnService.prepare`; the Activity must launch that intent and wait for the user's decision.
+- Parses the supplied WireGuard profile with the official `Config.parse` parser.
+- Requests explicit `UP` and `DOWN` transitions from the backend and checks the returned state.
+- Rejects connect/disconnect calls on Android's main thread so a future Tauri bridge must dispatch them to a worker thread.
+- Does not log profile contents or private keys.
+
+The adapter is generated during CI rather than committed under `src-tauri/gen`, because Tauri owns that generated project directory. CI's Android preparation verifier now checks for the adapter and its core safety guards; the Gradle build compiles the Kotlin source.
+
+**Still not connected to the UI:** no Tauri plugin/command currently exposes this adapter, the consent intent has no Activity-result bridge yet, and profile storage is not implemented. Do not present Android connect controls or claim a functioning VPN until those pieces and on-device routing/leak tests are complete.
