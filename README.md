@@ -16,7 +16,7 @@ An independent implementation inspired by the public project concept in [moccala
 
 ## Not yet complete
 
-This is not yet a full replacement for Muse Deck. It can validate and save standard WireGuard .conf profiles encrypted with AES-256-GCM; the vault key is held by the platform credential store. It can start a WireGuard userspace sidecar through a local HTTP CONNECT forwarder with per-session proxy authentication, checks that the exit IP differs from the direct IP before enabling account windows, and blocks traffic if the sidecar exits or repeated exit-IP checks fail. This routes Muse Deck account windows (and the shell on Windows), not all device traffic. System-wide firewall/kill-switch enforcement, packet-level DNS leak testing, automatic timezone/language matching, Android VPN support, and signed production installers are not implemented. The HTTP CONNECT route is designed to keep target DNS resolution inside the WireGuard sidecar; it still requires DNS leak testing on each supported WebView platform. The route panel reports app-scoped tunnel status; it is not a device-wide VPN.
+This is not yet a full replacement for Muse Deck. It can validate and save standard WireGuard .conf profiles encrypted with AES-256-GCM; the vault key is held by the platform credential store. It can start a WireGuard userspace sidecar through a local HTTP CONNECT forwarder with per-session proxy authentication, checks that the exit IP differs from the direct IP before enabling account windows, and blocks traffic if the sidecar exits or repeated exit-IP checks fail. This routes Muse Deck account windows (and the shell on Windows), not all device traffic. System-wide firewall/kill-switch enforcement, packet-level DNS leak testing, automatic timezone/language matching, Android native VPN integration, and signed production installers are not implemented. Android is a planned target; the desktop WireGuard sidecar and desktop credential-store backend are not treated as Android-compatible. The HTTP CONNECT route is designed to keep target DNS resolution inside the WireGuard sidecar; it still requires DNS leak testing on each supported WebView platform. The route panel reports app-scoped tunnel status; it is not a device-wide VPN.
 
 ## Development
 
@@ -38,7 +38,7 @@ npm run tauri -- build
 ## Security notes
 
 - Never commit passwords, session cookies, VPN configs, private keys, or tokens.
-- WireGuard profile files are encrypted at rest; the vault key is stored in the OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service). There is no plaintext fallback.
+- WireGuard profile files are encrypted at rest; the vault key is stored in the OS credential store (Windows Credential Manager or Linux Secret Service). There is no plaintext fallback.
 - The shell stores only account labels and UI state in browser local storage. VPN profile metadata is stored separately; profile contents are encrypted in the native vault.
 - Muse login and cookies stay inside the platform's isolated WebView profile.
 - Account windows have no Tauri capability; only the trusted shell is allowed to invoke account-management commands.
