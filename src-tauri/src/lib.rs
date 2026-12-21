@@ -26,12 +26,6 @@ fn remove_wireguard_profile(app: tauri::AppHandle, profile_id: String) -> Result
     vault::remove_profile(&app, &profile_id)
 }
 
-#[tauri::command]
-fn validate_wireguard_config(config_text: String) -> Result<wgconf::WireGuardSummary, String> {
-    let parsed = wgconf::parse_wireguard_config(&config_text)?;
-    Ok(parsed.summary())
-}
-
 fn account_window_label(account_id: &str) -> Result<String, String> {
     if account_id.is_empty()
         || account_id.len() > 64
@@ -141,7 +135,6 @@ pub fn run() {
             open_account_workspace,
             hide_account_workspace,
             forget_account_profile,
-            validate_wireguard_config,
             save_wireguard_profile,
             list_wireguard_profiles,
             remove_wireguard_profile
