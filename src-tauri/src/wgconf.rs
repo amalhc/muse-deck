@@ -112,6 +112,8 @@ impl WireGuardConfig {
         let _ = writeln!(output);
         let _ = writeln!(output, "[http]");
         let _ = writeln!(output, "BindAddress = 127.0.0.1:{http_port}");
+        let _ = writeln!(output, "Username = $MUSE_DECK_PROXY_USER");
+        let _ = writeln!(output, "Password = $MUSE_DECK_PROXY_PASS");
         Zeroizing::new(output)
     }
 }
