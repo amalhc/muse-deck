@@ -67,12 +67,49 @@ fn hide_account_workspace(app: tauri::AppHandle, account_id: String) -> Result<(
     Ok(())
 }
 
+
+#[tauri::command]
+async fn forget_account_profile(app: tauri::AppHandle, account_id: String) -> Result<(), String> {
+    let label = account_window_label(&account_id)?;
+    if app.get_webview_window(&label).is_some() {
+        return Err("Close this account window before removing its profile, then retry.".into());
+    }
+
+    let profile = Uuid::new_v5(&Uuid::NAMESPACE_OID, account_id.as_bytes());
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        let profiles = app.fetch_profile_identifiers().await.map_err(|e| e.to_string())?;
+        let id = *profile.as_bytes();
+        if profiles.contains(&id) {
+            app.remove_profile(id).await.map_err(|e| e.to_string())?;
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let profile_dir = app.path()
+            .app_local_data_dir()
+            .map_err(|e| e.to_string())?
+            .join("account-profiles")
+            .join(&account_id);
+        if profile_dir.exists() {
+            std::fs::remove_dir_all(profile_dir).map_err(|e| e.to_string())?;
+        }
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    return Err("Account profile removal is not supported on this platform yet".into());
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             open_account_workspace,
-            hide_account_workspace
+            hide_account_workspace,
+            forget_account_profile
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Muse Deck");
