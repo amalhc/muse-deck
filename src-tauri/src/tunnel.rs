@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 pub struct Tunnel {
     child: Child,
-    socks_port: u16,
+    http_port: u16,
     config_path: PathBuf,
 }
 
