@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-account-workspaces"
 description = "Allows the trusted Muse Deck shell to open and sleep isolated account windows."
-commands.allow = ["open_account_workspace", "hide_account_workspace", "forget_account_profile", "validate_wireguard_config"]
+commands.allow = ["open_account_workspace", "hide_account_workspace", "forget_account_profile", "validate_wireguard_config", "save_wireguard_profile", "list_wireguard_profiles", "remove_wireguard_profile"]
