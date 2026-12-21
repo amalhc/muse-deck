@@ -182,7 +182,7 @@ pub fn save_profile<R: tauri::Runtime>(
     name: &str,
     config_text: &str,
 ) -> Result<StoredProfile, String> {
-    let _guard = VAULT_LOCK.get_or_init(|| Mutex::new(())).lock()
+    let _guard = INDEX_LOCK.get_or_init(|| Mutex::new(())).lock()
         .map_err(|_| "VPN vault lock is unavailable.".to_string())?;
     let parsed = parse_wireguard_config(config_text)?;
     let summary = parsed.summary();
@@ -243,7 +243,7 @@ pub fn load_profile_config<R: tauri::Runtime>(
 }
 
 pub fn remove_profile<R: tauri::Runtime>(app: &AppHandle<R>, profile_id: &str) -> Result<(), String> {
-    let _guard = VAULT_LOCK.get_or_init(|| Mutex::new(())).lock()
+    let _guard = INDEX_LOCK.get_or_init(|| Mutex::new(())).lock()
         .map_err(|_| "VPN vault lock is unavailable.".to_string())?;
     let id = Uuid::parse_str(profile_id).map_err(|_| "VPN profile ID is invalid.".to_string())?;
     let dir = vault_dir(app)?;
