@@ -78,7 +78,7 @@ impl WireGuardConfig {
         self.preshared_key.as_ref().map(|key| Zeroizing::new(key.clone()))
     }
 
-    pub fn to_wireproxy_config(&self, socks_port: u16) -> Zeroizing<String> {
+    pub fn to_wireproxy_config(&self, http_port: u16) -> Zeroizing<String> {
         use std::fmt::Write as _;
         let mut output = String::new();
         let _ = writeln!(output, "[Interface]");
@@ -108,7 +108,7 @@ impl WireGuardConfig {
         let _ = writeln!(output, "PersistentKeepalive = {}", self.keepalive);
         let _ = writeln!(output);
         let _ = writeln!(output, "[http]");
-        let _ = writeln!(output, "BindAddress = 127.0.0.1:{socks_port}");
+        let _ = writeln!(output, "BindAddress = 127.0.0.1:{http_port}");
         Zeroizing::new(output)
     }
 }
