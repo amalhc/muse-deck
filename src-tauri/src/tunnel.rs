@@ -3,7 +3,7 @@ use crate::wgconf::parse_wireguard_config;
 use std::{
     fs::{self, OpenOptions},
     io::Write,
-    net::{IpAddr, TcpListener, TcpStream},
+    net::{TcpListener, TcpStream},
     path::PathBuf,
     process::{Child, Command, Stdio},
     thread,
@@ -26,7 +26,7 @@ impl Tunnel {
             return Err("This VPN profile does not include a default route (0.0.0.0/0 or ::/0); refusing to route account traffic through a partial tunnel.".into());
         }
 
-        let socks_port = reserve_loopback_port()?;
+        let http_port = reserve_loopback_port()?;
         let health_port = reserve_loopback_port()?;
         let runtime_dir = app.path().app_data_dir()
             .map_err(|e| format!("Cannot locate application data directory: {e}"))?
@@ -36,7 +36,7 @@ impl Tunnel {
 
         let private_key = parsed.private_key_for_process();
         let preshared_key = parsed.preshared_key_for_process();
-        let config_text = parsed.to_wireproxy_config(socks_port);
+        let config_text = parsed.to_wireproxy_config(http_port);
         let config_path = runtime_dir.join(format!("wireproxy-{}.conf", Uuid::new_v4()));
         write_private_config(&config_path, &config_text)?;
 
@@ -64,30 +64,30 @@ impl Tunnel {
             }
         };
 
-        if let Err(error) = wait_for_socks_listener(&mut child, socks_port, Duration::from_secs(20)) {
+        if let Err(error) = wait_for_socks_listener(&mut child, http_port, Duration::from_secs(20)) {
             let _ = child.kill();
             let _ = child.wait();
             let _ = fs::remove_file(&config_path);
             return Err(error);
         }
 
-        // The sidecar has parsed the config once its local SOCKS5 listener is live.
+        // The sidecar has parsed the config once its local HTTP proxy listener is live.
         // Remove the non-secret temporary config immediately after startup.
         let _ = fs::remove_file(&config_path);
 
         Ok(Self {
             child,
-            socks_port,
+            http_port,
             config_path,
         })
     }
 
     pub fn proxy_url(&self) -> String {
-        format!("socks5://127.0.0.1:{}", self.socks_port)
+        format!("http://127.0.0.1:{}", self.http_port)
     }
 
-    pub fn socks_port(&self) -> u16 {
-        self.socks_port
+    pub fn http_port(&self) -> u16 {
+        self.http_port
     }
 
     pub fn is_running(&mut self) -> Result<bool, String> {
@@ -128,7 +128,7 @@ fn wait_for_socks_listener(child: &mut Child, port: u16, timeout: Duration) -> R
             return Ok(());
         }
         if Instant::now() >= deadline {
-            return Err("WireGuard SOCKS5 endpoint did not start within 20 seconds.".into());
+            return Err("WireGuard HTTP proxy endpoint did not start within 20 seconds.".into());
         }
         thread::sleep(Duration::from_millis(200));
     }
@@ -179,7 +179,7 @@ pub fn probe_public_ip(proxy_url: Option<&str>) -> Result<String, String> {
         .timeout_write(Duration::from_secs(8));
     if let Some(proxy_url) = proxy_url {
         let proxy = ureq::Proxy::new(proxy_url)
-            .map_err(|e| format!("Invalid local SOCKS5 proxy configuration: {e}"))?;
+            .map_err(|e| format!("Invalid local HTTP proxy proxy configuration: {e}"))?;
         builder = builder.proxy(proxy);
     }
     let agent = builder.build();
