@@ -209,6 +209,7 @@ fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
                 };
 
                 let Some(proxy_url) = proxy_url else {
+                    let _operation = state.operation.lock().unwrap_or_else(|e| e.into_inner());
                     if !route_is_active(&state, &route_snapshot) { continue; }
                     state.forwarder.set_mode(Upstream::Blocked);
                     hide_account_windows(&app);
@@ -242,6 +243,8 @@ fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
                     _ => {
                         consecutive_failures = consecutive_failures.saturating_add(1);
                         if consecutive_failures >= 3 {
+                            let _operation = state.operation.lock().unwrap_or_else(|e| e.into_inner());
+                            if !route_is_active(&state, &route_snapshot) { continue; }
                             state.forwarder.set_mode(Upstream::Blocked);
                             hide_account_windows(&app);
                             if let Some(mut tunnel) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
