@@ -126,7 +126,7 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
             let _ = write_http_error(&mut client, 503, "Route Blocked");
             return;
         }
-        Upstream::Direct => match connect_direct(&request.host, request.port) {
+        Upstream::Direct => match connect_direct_guarded(&request.host, request.port, &inner, generation, &mode) {
             Ok(stream) => stream,
             Err(_) => {
                 let _ = write_http_error(&mut client, 502, "Bad Gateway");
@@ -342,12 +342,29 @@ fn unregister(inner: &Inner, id: u64) {
     inner.active.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
 }
 
-fn connect_direct(host: &str, port: u16) -> io::Result<TcpStream> {
+fn connect_direct_guarded(
+    host: &str,
+    port: u16,
+    inner: &Inner,
+    expected_generation: u64,
+    expected_mode: &Upstream,
+) -> io::Result<TcpStream> {
     let addresses = (host, port).to_socket_addrs()?;
     let mut last_error = None;
     for address in addresses {
-        match TcpStream::connect_timeout(&address, Duration::from_secs(15)) {
-            Ok(stream) => return Ok(stream),
+        let (mode, generation) = Forwarder::snapshot(inner);
+        if generation != expected_generation || &mode != expected_mode {
+            return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "route changed during DNS resolution"));
+        }
+        match TcpStream::connect_timeout(&address, Duration::from_secs(5)) {
+            Ok(stream) => {
+                let (mode, generation) = Forwarder::snapshot(inner);
+                if generation != expected_generation || &mode != expected_mode {
+                    let _ = stream.shutdown(Shutdown::Both);
+                    return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "route changed during direct connect"));
+                }
+                return Ok(stream);
+            }
             Err(error) => last_error = Some(error),
         }
     }
