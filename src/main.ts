@@ -53,12 +53,12 @@ function draw() {
             <small>ACCOUNT WORKSPACE</small>
             <h2>All your workspaces.<br>One calm place.</h2>
             <p>Each account opens in its own native browser profile. Sign in separately; sessions stay separated.</p>
-            <button id="open">${isDesktop ? "Open isolated workspace ↗" : "Preview Muse.ai ↗"}</button>
+            <button id="open" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${isDesktop ? "Open isolated workspace ↗" : "Preview Muse.ai ↗"}</button>
             <div class="orb">M</div>
           </section>
           <h3>Workspace controls</h3>
           <section class="cards">
-            <article><b>◉ Session</b><p>Current state: ${current.status}. Account login is handled in its own browser profile.</p><button id="sleep">${current.status === "active" ? "Hide workspace" : "Show workspace"} →</button></article>
+            <article><b>◉ Session</b><p>Current state: ${current.status}. Account login is handled in its own browser profile.</p><button id="sleep" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${current.status === "active" ? "Hide workspace" : "Show workspace"} →</button></article>
             <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
             <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
             <article><b>⌫ Remove workspace</b><p>Delete this account label and its local browser profile. Close its account window first.</p><button id="forget">Remove workspace →</button></article>
