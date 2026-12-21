@@ -121,7 +121,7 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
     let (mode, generation) = Forwarder::snapshot(&inner);
     // Local app/IPC endpoints must remain reachable even while external traffic is blocked or tunneled.
     let effective_mode = if is_loopback_host(&request.host) { Upstream::Direct } else { mode.clone() };
-    let mut upstream = match effective_mode {
+    let mut upstream = match &effective_mode {
         Upstream::Blocked => {
             let _ = write_http_error(&mut client, 503, "Route Blocked");
             return;
@@ -134,7 +134,7 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
             }
         },
         Upstream::HttpConnect { host, port, username, password } => {
-            match connect_upstream_http(&host, port, &username, &password, &request.host, request.port) {
+            match connect_upstream_http(host, *port, username, password, &request.host, request.port) {
                 Ok(stream) => stream,
                 Err(_) => {
                     let _ = write_http_error(&mut client, 502, "VPN Upstream Unavailable");
