@@ -270,6 +270,22 @@ fn read_http_request(stream: &mut TcpStream) -> io::Result<HttpRequest> {
     })
 }
 
+fn valid_host(host: &str) -> bool {
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    let host = host.strip_suffix('.').unwrap_or(host);
+    !host.is_empty()
+        && host.len() <= 253
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        })
+}
+
 fn parse_authority(value: &str) -> io::Result<(String, u16)> {
     if let Some(rest) = value.strip_prefix('[') {
         let end = rest.find(']').ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid IPv6 authority"))?;
@@ -285,8 +301,8 @@ fn parse_authority(value: &str) -> io::Result<(String, u16)> {
     }
     let (host, port) = value.rsplit_once(':')
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "authority must include port"))?;
-    if host.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "empty host"));
+    if !valid_host(host) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid host"));
     }
     let port = port.parse::<u16>().map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid port"))?;
     if port == 0 { return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid port")); }
