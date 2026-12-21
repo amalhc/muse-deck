@@ -335,6 +335,8 @@ async fn open_account_workspace(
     account_name: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let _operation = state.operation.try_lock()
+        .map_err(|_| "Route is changing; wait before opening an account window.".to_string())?;
     let label = account_window_label(&account_id)?;
     if let Some(window) = app.get_webview_window(&label) {
         window.show().map_err(|e| e.to_string())?;
