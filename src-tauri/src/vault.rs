@@ -180,7 +180,7 @@ fn decrypt_config(payload: &[u8]) -> Result<Zeroizing<String>, String> {
     if payload.len() <= MAGIC.len() + NONCE_LEN || &payload[..MAGIC.len()] != MAGIC {
         return Err("Encrypted VPN profile has an unsupported or damaged format.".into());
     }
-    let key = master_key()?;
+    let key = read_existing_master_key()?;
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|_| "VPN vault encryption key is invalid.".to_string())?;
     let nonce = Nonce::from_slice(&payload[MAGIC.len()..MAGIC.len() + NONCE_LEN]);
