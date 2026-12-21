@@ -67,7 +67,14 @@ impl Tunnel {
         if let Some(key) = &preshared_key {
             command.env("MUSE_DECK_WG_PRESHARED_KEY", key.as_str());
         }
-        let mut child = match command.spawn() {
+        let spawn_result = command.spawn();
+        // Remove secret copies held by the parent-side Command builder immediately.
+        command
+            .env_remove("MUSE_DECK_WG_PRIVATE_KEY")
+            .env_remove("MUSE_DECK_WG_PRESHARED_KEY")
+            .env_remove("MUSE_DECK_PROXY_USER")
+            .env_remove("MUSE_DECK_PROXY_PASS");
+        let mut child = match spawn_result {
             Ok(child) => child,
             Err(error) => {
                 let _ = fs::remove_file(&config_path);
