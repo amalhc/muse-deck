@@ -90,8 +90,8 @@ impl WireGuardConfig {
         if let Some(mtu) = self.mtu {
             let _ = writeln!(output, "MTU = {mtu}");
         }
-        let _ = writeln!(output, "CheckAlive = 1.1.1.1, 8.8.8.8");
-        let _ = writeln!(output, "CheckAliveInterval = 5");
+        let _ = writeln!(output, "CheckAlive = 1.1.1.1");
+        let _ = writeln!(output, "CheckAliveInterval = 15");
         let _ = writeln!(output);
         let _ = writeln!(output, "[Peer]");
         let _ = writeln!(output, "PublicKey = {}", self.public_key);
