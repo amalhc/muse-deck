@@ -125,7 +125,7 @@ function bind(current?: Account) {
   }));
   root.querySelector("#disconnect")?.addEventListener("click", async () => {
     if (!isDesktop) return;
-    routeStatus = { ...routeStatus, phase: "connecting", error: null };
+    routeStatus = { ...routeStatus, phase: "disconnecting", error: null };
     draw();
     try {
       routeStatus = await invoke<RouteStatus>("disconnect_wireguard");
