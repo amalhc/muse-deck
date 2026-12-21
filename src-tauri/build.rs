@@ -13,7 +13,7 @@ fn main() {
 
 fn ensure_platform_icons() {
     // A valid tiny PNG is embedded so clean checkouts can build without generated assets.
-    const PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l6sAAAAASUVORK5CYII=";
+    const PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNwaDjwHwAFBAKAPJ4DgAAAAABJRU5ErkJggg==";
     let png = base64::decode(PNG_B64).expect("embedded PNG icon must decode");
     let icons = Path::new("icons");
     fs::create_dir_all(icons).expect("create Tauri icon directory");
