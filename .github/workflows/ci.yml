@@ -10,6 +10,7 @@ on:
 jobs:
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Download source snapshot
         shell: bash
@@ -30,6 +31,7 @@ jobs:
       - run: npm run build
 
   desktop-rust-check:
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +73,7 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
   desktop-package:
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
