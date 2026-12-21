@@ -9,7 +9,7 @@ use forwarder::{Forwarder, Upstream};
 use tunnel::{probe_public_ip, Tunnel};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
-use std::{thread, time::Duration};
+use std::{thread, time::{Duration, Instant}};
 use tauri::State;
 use zeroize::Zeroizing;
 
@@ -149,26 +149,75 @@ fn show_account_windows(app: &tauri::AppHandle) {
 fn start_tunnel_monitor(app: tauri::AppHandle, state: AppState) {
     let _ = thread::Builder::new()
         .name("muse-deck-tunnel-monitor".into())
-        .spawn(move || loop {
-            thread::sleep(Duration::from_secs(3));
-            let mut tunnel_guard = state.tunnel.lock().unwrap_or_else(|e| e.into_inner());
-            let stopped = match tunnel_guard.as_mut() {
-                Some(tunnel) => !tunnel.is_running().unwrap_or(false),
-                None => false,
-            };
-            if stopped {
-                state.forwarder.set_mode(Upstream::Blocked);
-                if let Some(mut tunnel) = tunnel_guard.take() {
-                    tunnel.stop();
+        .spawn(move || {
+            let mut consecutive_failures = 0u8;
+            let mut next_probe = Instant::now();
+            loop {
+                thread::sleep(Duration::from_secs(3));
+                let route_snapshot = state.route.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                if route_snapshot.phase != "connected" {
+                    consecutive_failures = 0;
+                    next_probe = Instant::now() + Duration::from_secs(10);
+                    continue;
                 }
-                hide_account_windows(&app);
-                *state.route.lock().unwrap_or_else(|e| e.into_inner()) = RouteStatus {
-                    phase: "failed".into(),
-                    profile_id: None,
-                    direct_ip: None,
-                    exit_ip: None,
-                    error: Some("WireGuard sidecar exited unexpectedly. Traffic is blocked.".into()),
+
+                let proxy_url = {
+                    let mut tunnel_guard = state.tunnel.lock().unwrap_or_else(|e| e.into_inner());
+                    match tunnel_guard.as_mut() {
+                        Some(tunnel) => match tunnel.is_running() {
+                            Ok(true) => Some(tunnel.proxy_url()),
+                            _ => None,
+                        },
+                        None => None,
+                    }
                 };
+
+                let Some(proxy_url) = proxy_url else {
+                    state.forwarder.set_mode(Upstream::Blocked);
+                    hide_account_windows(&app);
+                    if let Some(mut tunnel) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                        tunnel.stop();
+                    }
+                    *state.route.lock().unwrap_or_else(|e| e.into_inner()) = RouteStatus {
+                        phase: "failed".into(),
+                        profile_id: route_snapshot.profile_id,
+                        direct_ip: route_snapshot.direct_ip,
+                        exit_ip: None,
+                        error: Some("WireGuard sidecar exited unexpectedly. Traffic is blocked.".into()),
+                    };
+                    continue;
+                };
+
+                if Instant::now() < next_probe {
+                    continue;
+                }
+                next_probe = Instant::now() + Duration::from_secs(10);
+                match probe_public_ip(Some(&proxy_url)) {
+                    Ok(exit_ip) if Some(exit_ip.as_str()) != route_snapshot.direct_ip.as_deref() => {
+                        consecutive_failures = 0;
+                        let mut route = state.route.lock().unwrap_or_else(|e| e.into_inner());
+                        if route.phase == "connected" {
+                            route.exit_ip = Some(exit_ip);
+                        }
+                    }
+                    _ => {
+                        consecutive_failures = consecutive_failures.saturating_add(1);
+                        if consecutive_failures >= 3 {
+                            state.forwarder.set_mode(Upstream::Blocked);
+                            hide_account_windows(&app);
+                            if let Some(mut tunnel) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                                tunnel.stop();
+                            }
+                            *state.route.lock().unwrap_or_else(|e| e.into_inner()) = RouteStatus {
+                                phase: "failed".into(),
+                                profile_id: route_snapshot.profile_id,
+                                direct_ip: route_snapshot.direct_ip,
+                                exit_ip: None,
+                                error: Some("VPN health or exit-IP verification failed repeatedly. Traffic is blocked.".into()),
+                            };
+                        }
+                    }
+                }
             }
         });
 }
