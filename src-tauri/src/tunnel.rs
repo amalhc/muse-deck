@@ -98,14 +98,14 @@ impl Tunnel {
     pub fn proxy_url(&self) -> Zeroizing<String> {
         Zeroizing::new(format!(
             "http://{}:{}@127.0.0.1:{}",
-            self.http_username,
-            self.http_password,
+            self.http_username.as_str(),
+            self.http_password.as_str(),
             self.http_port
         ))
     }
 
     pub fn http_credentials(&self) -> (String, String) {
-        (self.http_username.to_string(), self.http_password.to_string())
+        (self.http_username.as_str().to_string(), self.http_password.as_str().to_string())
     }
 
     pub fn http_port(&self) -> u16 {
