@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const gradlePath = resolve("src-tauri/gen/android/app/build.gradle.kts");
@@ -37,9 +37,8 @@ if (!gradle.includes("VERSION_17") || !gradle.includes('com.wireguard.android:tu
 
 await writeFile(gradlePath, gradle);
 
-import { mkdir } from "node:fs/promises";
 
-const namespaceMatch = gradle.match(/namespace\\s*=\\s*"([^"]+)"/);
+const namespaceMatch = gradle.match(/namespace\s*=\s*"([^"]+)"/);
 if (!namespaceMatch) {
   throw new Error("Could not determine Android namespace from generated Gradle project.");
 }
