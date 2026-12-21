@@ -53,7 +53,7 @@ function draw() {
           </section>
           <h3>Workspace controls</h3>
           <section class="cards">
-            <article><b>◉ Session</b><p>Current state: ${current.status}. Account login is handled in its own browser profile.</p><button id="sleep">${current.status === "active" ? "Put to sleep" : "Wake workspace"} →</button></article>
+            <article><b>◉ Session</b><p>Current state: ${current.status}. Account login is handled in its own browser profile.</p><button id="sleep">${current.status === "active" ? "Hide workspace" : "Show workspace"} →</button></article>
             <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
             <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
           </section>` : "<p>Select or add a workspace.</p>"}
