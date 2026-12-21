@@ -47,7 +47,7 @@ impl Tunnel {
         let http_password = Zeroizing::new(random_token()?);
         let config_text = parsed.to_wireproxy_config(http_port);
         let config_path = runtime_dir.join(format!("wireproxy-{}.conf", Uuid::new_v4()));
-        write_private_config(&config_path, &config_text)?;
+        write_private_config(&config_path, config_text.as_str())?;
 
         let binary = app.path().resolve_external_bin("wireproxy")
             .map_err(|e| format!("Bundled wireproxy binary is unavailable. Run npm run fetch:wireproxy before building: {e}"))?;
