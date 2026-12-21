@@ -188,9 +188,15 @@ fn decrypt_config(payload: &[u8]) -> Result<Zeroizing<String>, String> {
     let plaintext = cipher
         .decrypt(nonce, &payload[MAGIC.len() + NONCE_LEN..])
         .map_err(|_| "Could not decrypt this VPN profile. The OS keychain key may have changed.".to_string())?;
-    let text = String::from_utf8(plaintext)
-        .map_err(|_| "Decrypted VPN profile is not valid UTF-8.".to_string())?;
-    Ok(Zeroizing::new(text))
+    let plaintext = Zeroizing::new(plaintext);
+    match String::from_utf8(plaintext.to_vec()) {
+        Ok(text) => Ok(Zeroizing::new(text)),
+        Err(error) => {
+            let mut bytes = error.into_bytes();
+            bytes.zeroize();
+            Err("Decrypted VPN profile is not valid UTF-8.".into())
+        }
+    }
 }
 
 pub fn save_profile<R: tauri::Runtime>(
@@ -200,10 +206,13 @@ pub fn save_profile<R: tauri::Runtime>(
 ) -> Result<StoredProfile, String> {
     let _guard = INDEX_LOCK.get_or_init(|| Mutex::new(())).lock()
         .map_err(|_| "VPN vault lock is unavailable.".to_string())?;
+    if config_text.len() > 64 * 1024 {
+        return Err("WireGuard configuration exceeds the 64 KiB import limit.".into());
+    }
     let parsed = parse_wireguard_config(config_text)?;
     let summary = parsed.summary();
     let name = name.trim();
-    if name.is_empty() || name.len() > 60 {
+    if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
         return Err("Profile name must contain 1 to 60 characters.".into());
     }
     let dir = vault_dir(app)?;
