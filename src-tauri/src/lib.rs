@@ -280,7 +280,19 @@ fn list_wireguard_profiles(app: tauri::AppHandle) -> Result<Vec<vault::StoredPro
 }
 
 #[tauri::command]
-fn remove_wireguard_profile(app: tauri::AppHandle, profile_id: String) -> Result<(), String> {
+fn remove_wireguard_profile(
+    app: tauri::AppHandle,
+    profile_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let _operation = state.operation.lock().unwrap_or_else(|e| e.into_inner());
+    let route = state.route.lock().unwrap_or_else(|e| e.into_inner());
+    if route.profile_id.as_deref() == Some(profile_id.as_str())
+        && (route.phase == "connected" || route.phase == "connecting")
+    {
+        return Err("Disconnect this VPN profile before deleting it.".into());
+    }
+    drop(route);
     vault::remove_profile(&app, &profile_id)
 }
 
