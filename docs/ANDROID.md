@@ -1,0 +1,59 @@
+# Android implementation plan
+
+## Current status
+
+Android is not a supported runtime yet. The current desktop implementation depends on a
+WireGuard userspace sidecar (`wireproxy`), desktop credential-store backends, and native
+account workspace windows. An Android APK that merely packages the web UI would not provide
+the app's VPN behavior or the desktop account-isolation model.
+
+## Required architecture
+
+### 1. Android application shell
+
+- Generate and commit the Tauri 2 Android project for the existing application identifier.
+- Add Android CI for debug APK builds and retain the APK as a CI artifact.
+- Keep desktop-only commands and sidecar setup behind platform-specific compilation and
+  runtime checks. Do not bundle a desktop `wireproxy` binary into an Android package.
+- Replace the desktop multi-window account selector with an explicit Android navigation and
+  account-session isolation design. Never load remote account pages in a WebView that has
+  access to the privileged Tauri command bridge.
+
+### 2. Credential vault
+
+- Use Android Keystore-backed encrypted storage for the master key; do not use a plaintext
+  fallback or the desktop Secret Service backend.
+- Initialize the Android native keyring store with the Android application context before
+  any Rust vault command can construct a credential entry.
+- Preserve the existing encrypted profile-file format only after verifying that key
+  provisioning, restore behavior, deletion, and migration work on real Android devices.
+- Prefer linking the specific Android store and keyring core over enabling a broad CLI
+  collection of credential-store backends in the application.
+
+### 3. Native VPN data plane
+
+- Implement an Android `VpnService` with the required foreground-service notification,
+  user-consent flow, lifecycle handling, and TUN file-descriptor handoff.
+- Integrate a WireGuard userspace engine that consumes the Android TUN descriptor. The
+  current `wireproxy` HTTP/SOCKS proxy sidecar is not a replacement for this data plane.
+- Implement route and DNS configuration, IPv4/IPv6 policy, reconnect handling, and
+  fail-closed behavior. Do not show the VPN as connected until the native service and
+  data plane confirm an active tunnel.
+- Add instrumentation tests for consent denial, service stop/restart, process death,
+  network changes, DNS routing, and leak prevention.
+
+## Release gates
+
+Android may be called supported only after all of the following are true:
+
+1. Debug and release APKs build reproducibly in CI.
+2. Android Keystore-backed vault operations pass on a real device.
+3. VPN consent, service lifecycle, and TUN handoff work on supported Android versions.
+4. WireGuard traffic, DNS, IPv4, and IPv6 behavior are tested on-device.
+5. Account sessions remain isolated without exposing privileged Tauri commands to remote
+   content.
+6. A security review and a documented recovery path for lost or invalidated vault keys are
+   complete.
+
+Until these gates pass, Android builds (if produced) must be labeled preview-only and must
+not advertise VPN protection.
