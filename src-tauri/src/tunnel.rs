@@ -64,7 +64,7 @@ impl Tunnel {
             }
         };
 
-        if let Err(error) = wait_for_socks_listener(&mut child, http_port, Duration::from_secs(20)) {
+        if let Err(error) = wait_for_http_listener(&mut child, http_port, Duration::from_secs(20)) {
             let _ = child.kill();
             let _ = child.wait();
             let _ = fs::remove_file(&config_path);
@@ -118,7 +118,7 @@ fn reserve_loopback_port() -> Result<u16, String> {
     listener.local_addr().map(|addr| addr.port()).map_err(|e| e.to_string())
 }
 
-fn wait_for_socks_listener(child: &mut Child, port: u16, timeout: Duration) -> Result<(), String> {
+fn wait_for_http_listener(child: &mut Child, port: u16, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     loop {
         if let Some(status) = child.try_wait().map_err(|e| format!("Cannot inspect WireGuard process: {e}"))? {
