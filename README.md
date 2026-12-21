@@ -16,7 +16,7 @@ An independent implementation inspired by the public project concept in [moccala
 
 ## Not yet complete
 
-This is not yet a full replacement for Muse Deck. In particular, it does **not** implement WireGuard/VPN, importing .conf files, kill-switch/firewall enforcement, DNS leak protection, exit-IP verification, automatic timezone/language matching, Android VPN support, or signed production installers. The route panel is intentionally marked as not connected and does not protect traffic.
+This is not yet a full replacement for Muse Deck. It can validate a standard WireGuard .conf file (without returning or saving its keys), but does **not** yet encrypt and persist profiles or start a WireGuard tunnel. Kill-switch/firewall enforcement, DNS leak protection, exit-IP verification, automatic timezone/language matching, Android VPN support, and signed production installers are also not implemented. The route panel is intentionally marked as not connected and does not protect traffic.
 
 ## Development
 
@@ -37,6 +37,7 @@ npm run tauri -- build
 ## Security notes
 
 - Never commit passwords, session cookies, VPN configs, private keys, or tokens.
+- The WireGuard importer currently validates only; it clears the file input afterward and does not persist config material.
 - The shell stores only account labels and UI state in browser local storage.
 - Muse login and cookies stay inside the platform's isolated WebView profile.
 - Account windows have no Tauri capability; only the trusted shell is allowed to invoke account-management commands.
