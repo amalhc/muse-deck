@@ -92,7 +92,7 @@ fn connect_wireguard_profile_inner(
         generation
     };
 
-    let result = (|| {
+    let result: Result<(Tunnel, String, String), String> = (|| {
         let config = vault::load_profile_config(&app, &profile_id)?;
         let direct_ip = probe_public_ip(None)?;
         let mut tunnel = Tunnel::start(&app, &config)?;
