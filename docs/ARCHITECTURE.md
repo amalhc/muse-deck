@@ -28,15 +28,14 @@ Tauri's profile identifier isolates cookies, local storage, IndexedDB, and cache
 
 ## Not implemented
 
-- Import/validation of WireGuard .conf profiles.
 - System-wide WireGuard tunnel or platform VPN service; current routing is limited to Muse Deck WebViews (plus the Windows shell).
 - OS firewall/kill-switch enforcement and packet-capture DNS leak tests.
 - Automatic timezone/language selection from the VPN endpoint.
 - Android VpnService implementation.
-- OS keychain for app-managed secrets, signed installers, or release artifacts.
+- Signed installers and production release artifacts.
 
-## VPN safety requirements for a future implementation
+## Additional VPN safety requirements
 
 A route change must first block account traffic. A route may be marked connected only after tunnel health, DNS routing, and public exit-IP verification all pass. Any failed or superseded attempt must remain blocked. There must be no silent fallback to the direct connection.
 
-The current route panel is a status placeholder. It does not provide VPN privacy or protect traffic.
+The current route is an app-scoped proxy tunnel, not a system-wide VPN. It must not be treated as production-grade privacy protection until the platform build, DNS leak, failure recovery, and OS firewall test suites pass.
