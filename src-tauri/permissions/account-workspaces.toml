@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-account-workspaces"
 description = "Allows the trusted Muse Deck shell to open and sleep isolated account windows."
-commands.allow = ["open_account_workspace", "sleep_account_workspace"]
+commands.allow = ["open_account_workspace", "hide_account_workspace"]
