@@ -184,6 +184,8 @@ impl Tunnel {
             config_path,
             http_username,
             http_password,
+            #[cfg(windows)]
+            job,
         })
     }
 
