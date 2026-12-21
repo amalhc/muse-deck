@@ -4,7 +4,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::net::IpAddr;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 const MAX_CONFIG_BYTES: usize = 64 * 1024;
 const INTERFACE_KEYS: &[&str] = &["privatekey", "address", "dns", "mtu", "listenport"];
@@ -68,6 +68,40 @@ impl WireGuardConfig {
 
     pub fn secret_lengths(&self) -> (usize, usize) {
         (self.private_key.len(), self.public_key.len())
+    }
+
+    pub fn to_wireproxy_config(&self, socks_port: u16) -> Zeroizing<String> {
+        use std::fmt::Write as _;
+        let mut output = String::new();
+        let _ = writeln!(output, "[Interface]");
+        let _ = writeln!(output, "PrivateKey = {}", self.private_key);
+        let _ = writeln!(output, "Address = {}", self.addresses.join(", "));
+        if !self.dns.is_empty() {
+            let _ = writeln!(output, "DNS = {}", self.dns.join(", "));
+        }
+        if let Some(mtu) = self.mtu {
+            let _ = writeln!(output, "MTU = {mtu}");
+        }
+        let _ = writeln!(output, "CheckAlive = 1.1.1.1, 8.8.8.8");
+        let _ = writeln!(output, "CheckAliveInterval = 5");
+        let _ = writeln!(output);
+        let _ = writeln!(output, "[Peer]");
+        let _ = writeln!(output, "PublicKey = {}", self.public_key);
+        if let Some(key) = &self.preshared_key {
+            let _ = writeln!(output, "PresharedKey = {key}");
+        }
+        let endpoint = if self.endpoint_host.parse::<std::net::Ipv6Addr>().is_ok() {
+            format!("[{}]:{}", self.endpoint_host, self.endpoint_port)
+        } else {
+            format!("{}:{}", self.endpoint_host, self.endpoint_port)
+        };
+        let _ = writeln!(output, "Endpoint = {endpoint}");
+        let _ = writeln!(output, "AllowedIPs = {}", self.allowed_ips.join(", "));
+        let _ = writeln!(output, "PersistentKeepalive = {}", self.keepalive);
+        let _ = writeln!(output);
+        let _ = writeln!(output, "[Socks5]");
+        let _ = writeln!(output, "BindAddress = 127.0.0.1:{socks_port}");
+        Zeroizing::new(output)
     }
 }
 
