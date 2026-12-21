@@ -39,6 +39,7 @@ impl Tunnel {
             .join("tunnel-runtime");
         fs::create_dir_all(&runtime_dir).map_err(|e| format!("Cannot create tunnel runtime directory: {e}"))?;
         set_private_dir(&runtime_dir)?;
+        cleanup_stale_configs(&runtime_dir)?;
 
         let private_key = parsed.private_key_for_process();
         let preshared_key = parsed.preshared_key_for_process();
@@ -48,8 +49,13 @@ impl Tunnel {
         let config_path = runtime_dir.join(format!("wireproxy-{}.conf", Uuid::new_v4()));
         write_private_config(&config_path, config_text.as_str())?;
 
-        let binary = app.path().resolve_external_bin("wireproxy")
-            .map_err(|e| format!("Bundled wireproxy binary is unavailable. Run npm run fetch:wireproxy before building: {e}"))?;
+        let binary = match app.path().resolve_external_bin("wireproxy") {
+            Ok(path) => path,
+            Err(error) => {
+                let _ = fs::remove_file(&config_path);
+                return Err(format!("Bundled wireproxy binary is unavailable. Run npm run fetch:wireproxy before building: {error}"));
+            }
+        };
         let info_addr = format!("127.0.0.1:{health_port}");
         let mut command = Command::new(binary);
         command
@@ -138,6 +144,19 @@ impl Drop for Tunnel {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+fn cleanup_stale_configs(directory: &std::path::Path) -> Result<(), String> {
+    let entries = fs::read_dir(directory)
+        .map_err(|e| format!("Cannot inspect tunnel runtime directory: {e}"))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("");
+        if name.starts_with("wireproxy-") && name.ends_with(".conf") {
+            let _ = fs::remove_file(path);
+        }
+    }
+    Ok(())
 }
 
 fn random_token() -> Result<String, String> {
