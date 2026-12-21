@@ -175,6 +175,9 @@ impl Tunnel {
         // Remove the non-secret temporary config immediately after startup.
         let _ = fs::remove_file(&config_path);
 
+        #[cfg(windows)]
+        let job = assign_kill_on_close(&child);
+
         Ok(Self {
             child,
             http_port,
