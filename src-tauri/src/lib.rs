@@ -101,10 +101,13 @@ fn connect_wireguard_profile_inner(
     match result {
         Ok((tunnel, direct_ip, exit_ip)) => {
             let port = tunnel.http_port();
+            let (username, password) = tunnel.http_credentials();
             *state.tunnel.lock().unwrap_or_else(|e| e.into_inner()) = Some(tunnel);
             state.forwarder.set_mode(Upstream::HttpConnect {
                 host: "127.0.0.1".into(),
                 port,
+                username,
+                password,
             });
             let status = RouteStatus {
                 phase: "connected".into(),
