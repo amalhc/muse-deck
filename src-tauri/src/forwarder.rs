@@ -282,7 +282,7 @@ fn connect_upstream_http(host: &str, port: u16, target_host: &str, target_port: 
     };
     write!(
         stream,
-        "CONNECT {authority} HTTP/1.1\\r\\nHost: {authority}\\r\\nProxy-Connection: Keep-Alive\\r\\n\\r\\n"
+        "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Connection: Keep-Alive\r\n\r\n"
     )?;
     stream.flush()?;
 
@@ -292,11 +292,11 @@ fn connect_upstream_http(host: &str, port: u16, target_host: &str, target_port: 
         let mut byte = [0u8; 1];
         stream.read_exact(&mut byte)?;
         headers.push(byte[0]);
-        if headers.ends_with(b"\\r\\n\\r\\n") {
+        if headers.ends_with(b"\r\n\r\n") {
             break;
         }
     }
-    if !headers.ends_with(b"\\r\\n\\r\\n") {
+    if !headers.ends_with(b"\r\n\r\n") {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "HTTP CONNECT response headers too large"));
     }
     let first_line = String::from_utf8_lossy(&headers);
