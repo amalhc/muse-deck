@@ -18,6 +18,7 @@ struct AppState {
     forwarder: Arc<Forwarder>,
     tunnel: Arc<Mutex<Option<Tunnel>>>,
     route: Arc<Mutex<RouteStatus>>,
+    operation: Arc<Mutex<()>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -69,6 +70,7 @@ fn connect_wireguard_profile_inner(
     profile_id: String,
     state: AppState,
 ) -> Result<RouteStatus, String> {
+    let _operation = state.operation.lock().unwrap_or_else(|e| e.into_inner());
     state.forwarder.set_mode(Upstream::Blocked);
     hide_account_windows(&app);
     if let Some(mut previous) = state.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -130,7 +132,18 @@ fn connect_wireguard_profile_inner(
 }
 
 #[tauri::command]
-fn disconnect_wireguard(state: State<'_, AppState>, app: tauri::AppHandle) -> RouteStatus {
+async fn disconnect_wireguard(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RouteStatus, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || disconnect_wireguard_inner(app, state))
+        .await
+        .map_err(|e| format!("VPN worker task failed: {e}"))?
+}
+
+fn disconnect_wireguard_inner(app: tauri::AppHandle, state: AppState) -> Result<RouteStatus, String> {
+    let _operation = state.operation.lock().unwrap_or_else(|e| e.into_inner());
     {
         let mut route = state.route.lock().unwrap_or_else(|e| e.into_inner());
         route.phase = "disconnecting".into();
@@ -145,7 +158,7 @@ fn disconnect_wireguard(state: State<'_, AppState>, app: tauri::AppHandle) -> Ro
     let status = RouteStatus::direct();
     *state.route.lock().unwrap_or_else(|e| e.into_inner()) = status.clone();
     show_account_windows(&app);
-    status
+    Ok(status)
 }
 
 fn hide_account_windows(app: &tauri::AppHandle) {
@@ -379,6 +392,7 @@ pub fn run() {
         forwarder: Arc::clone(&forwarder),
         tunnel: Arc::new(Mutex::new(None)),
         route: Arc::new(Mutex::new(RouteStatus::direct())),
+        operation: Arc::new(Mutex::new(())),
     };
 
     tauri::Builder::default()
