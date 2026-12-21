@@ -280,6 +280,7 @@ fn parse_authority(value: &str) -> io::Result<(String, u16)> {
         let port = rest[end + 1..].strip_prefix(':')
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing port"))?;
         let port = port.parse::<u16>().map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid port"))?;
+        if port == 0 { return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid port")); }
         return Ok((host.to_string(), port));
     }
     let (host, port) = value.rsplit_once(':')
@@ -288,6 +289,7 @@ fn parse_authority(value: &str) -> io::Result<(String, u16)> {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "empty host"));
     }
     let port = port.parse::<u16>().map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid port"))?;
+    if port == 0 { return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid port")); }
     Ok((host.to_string(), port))
 }
 
