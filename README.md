@@ -16,7 +16,7 @@ An independent implementation inspired by the public project concept in [moccala
 
 ## Not yet complete
 
-This is not yet a full replacement for Muse Deck. It can validate a standard WireGuard .conf file (without returning or saving its keys), but does **not** yet encrypt and persist profiles or start a WireGuard tunnel. Kill-switch/firewall enforcement, DNS leak protection, exit-IP verification, automatic timezone/language matching, Android VPN support, and signed production installers are also not implemented. The route panel is intentionally marked as not connected and does not protect traffic.
+This is not yet a full replacement for Muse Deck. It can validate and save standard WireGuard .conf profiles encrypted with AES-256-GCM; the vault key is held by the platform credential store. It does **not** yet start a WireGuard tunnel. Kill-switch/firewall enforcement, DNS leak protection, exit-IP verification, automatic timezone/language matching, Android VPN support, and signed production installers are also not implemented. The route panel is intentionally marked as not connected and does not protect traffic.
 
 ## Development
 
@@ -37,8 +37,8 @@ npm run tauri -- build
 ## Security notes
 
 - Never commit passwords, session cookies, VPN configs, private keys, or tokens.
-- The WireGuard importer currently validates only; it clears the file input afterward and does not persist config material.
-- The shell stores only account labels and UI state in browser local storage.
+- WireGuard profile files are encrypted at rest; the vault key is stored in the OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service). There is no plaintext fallback.
+- The shell stores only account labels and UI state in browser local storage. VPN profile metadata is stored separately; profile contents are encrypted in the native vault.
 - Muse login and cookies stay inside the platform's isolated WebView profile.
 - Account windows have no Tauri capability; only the trusted shell is allowed to invoke account-management commands.
 - Do not use this build as a VPN or region-bypass tool. No traffic is routed through a tunnel.
