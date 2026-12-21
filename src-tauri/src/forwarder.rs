@@ -16,7 +16,7 @@ use std::{
 pub enum Upstream {
     Blocked,
     Direct,
-    Socks5 { host: String, port: u16 },
+    HttpConnect { host: String, port: u16 },
 }
 
 struct Inner {
@@ -101,7 +101,6 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
     };
 
     let (mode, generation) = Forwarder::snapshot(&inner);
-    let mut upstream_response: Option<Vec<u8>> = None;
     let mut upstream = match mode {
         Upstream::Blocked => {
             let _ = reply(&mut client, 0x02);
@@ -114,20 +113,15 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
                 return;
             }
         },
-        Upstream::Socks5 { host, port } => match connect_upstream_socks5(&host, port, &request.raw) {
-            Ok((stream, response)) => {
-                if response.get(1).copied() != Some(0x00) {
-                    let _ = client.write_all(&response);
+        Upstream::HttpConnect { host, port } => {
+            match connect_upstream_http(&host, port, &request.host, request.port) {
+                Ok(stream) => stream,
+                Err(_) => {
+                    let _ = reply(&mut client, 0x04);
                     return;
                 }
-                upstream_response = Some(response);
-                stream
             }
-            Err(_) => {
-                let _ = reply(&mut client, 0x04);
-                return;
-            }
-        },
+        }
     };
 
     let (current_mode, current_generation) = Forwarder::snapshot(&inner);
@@ -137,12 +131,7 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
         return;
     }
 
-    if let Some(response) = upstream_response {
-        if client.write_all(&response).is_err() {
-            let _ = upstream.shutdown(Shutdown::Both);
-            return;
-        }
-    } else if reply(&mut client, 0x00).is_err() {
+    if reply(&mut client, 0x00).is_err() {
         let _ = upstream.shutdown(Shutdown::Both);
         return;
     }
@@ -278,7 +267,7 @@ fn connect_direct(host: &str, port: u16) -> io::Result<TcpStream> {
     Err(last_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "host did not resolve")))
 }
 
-fn connect_upstream_socks5(host: &str, port: u16, request: &[u8]) -> io::Result<(TcpStream, Vec<u8>)> {
+fn connect_upstream_http(host: &str, port: u16, target_host: &str, target_port: u16) -> io::Result<TcpStream> {
     let address = (host, port)
         .to_socket_addrs()?
         .next()
@@ -286,39 +275,38 @@ fn connect_upstream_socks5(host: &str, port: u16, request: &[u8]) -> io::Result<
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(15))?;
     stream.set_read_timeout(Some(Duration::from_secs(15)))?;
     stream.set_write_timeout(Some(Duration::from_secs(15)))?;
-    stream.write_all(&[5, 1, 0])?;
-    let mut greeting = [0u8; 2];
-    stream.read_exact(&mut greeting)?;
-    if greeting != [5, 0] {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "upstream SOCKS5 auth unsupported"));
-    }
-    stream.write_all(request)?;
-    let mut head = [0u8; 4];
-    stream.read_exact(&mut head)?;
-    if head[0] != 5 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid upstream SOCKS5 response"));
-    }
-    let mut response = head.to_vec();
-    match head[3] {
-        1 => {
-            let mut rest = [0u8; 6];
-            stream.read_exact(&mut rest)?;
-            response.extend_from_slice(&rest);
+    let authority = if target_host.parse::<std::net::Ipv6Addr>().is_ok() {
+        format!("[{target_host}]:{target_port}")
+    } else {
+        format!("{target_host}:{target_port}")
+    };
+    write!(
+        stream,
+        "CONNECT {authority} HTTP/1.1\\r\\nHost: {authority}\\r\\nProxy-Connection: Keep-Alive\\r\\n\\r\\n"
+    )?;
+    stream.flush()?;
+
+    // Read only the response headers so application bytes cannot be consumed accidentally.
+    let mut headers = Vec::with_capacity(256);
+    while headers.len() < 8192 {
+        let mut byte = [0u8; 1];
+        stream.read_exact(&mut byte)?;
+        headers.push(byte[0]);
+        if headers.ends_with(b"\\r\\n\\r\\n") {
+            break;
         }
-        3 => {
-            let mut len = [0u8; 1];
-            stream.read_exact(&mut len)?;
-            response.push(len[0]);
-            let mut rest = vec![0u8; len[0] as usize + 2];
-            stream.read_exact(&mut rest)?;
-            response.extend_from_slice(&rest);
-        }
-        4 => {
-            let mut rest = [0u8; 18];
-            stream.read_exact(&mut rest)?;
-            response.extend_from_slice(&rest);
-        }
-        _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid upstream address type")),
     }
-    Ok((stream, response))
+    if !headers.ends_with(b"\\r\\n\\r\\n") {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "HTTP CONNECT response headers too large"));
+    }
+    let first_line = String::from_utf8_lossy(&headers);
+    let status = first_line
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|value| value.parse::<u16>().ok());
+    if status != Some(200) {
+        return Err(io::Error::new(io::ErrorKind::ConnectionRefused, "upstream HTTP CONNECT was not accepted"));
+    }
+    Ok(stream)
 }
