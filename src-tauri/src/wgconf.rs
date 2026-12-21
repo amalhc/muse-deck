@@ -4,6 +4,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::net::IpAddr;
+use zeroize::Zeroize;
 
 const MAX_CONFIG_BYTES: usize = 64 * 1024;
 const INTERFACE_KEYS: &[&str] = &["privatekey", "address", "dns", "mtu", "listenport"];
@@ -28,6 +29,14 @@ pub struct WireGuardConfig {
     allowed_ips: Vec<String>,
     mtu: Option<u16>,
     keepalive: u16,
+}
+
+impl Drop for WireGuardConfig {
+    fn drop(&mut self) {
+        self.private_key.zeroize();
+        self.public_key.zeroize();
+        self.preshared_key.zeroize();
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
