@@ -402,7 +402,7 @@ async fn forget_account_profile(app: tauri::AppHandle, account_id: String) -> Re
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let forwarder = Forwarder::start().expect("failed to start local SOCKS5 forwarder");
+    let forwarder = Forwarder::start().expect("failed to start local HTTP forwarder");
     let state = AppState {
         forwarder: Arc::clone(&forwarder),
         tunnel: Arc::new(Mutex::new(None)),
