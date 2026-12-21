@@ -5,6 +5,8 @@ import { load, save, type State, type Account } from "./store";
 let state: State = load();
 let filter = "all";
 let query = "";
+type WireGuardProfile = { id: string; name: string; endpointHost: string; endpointPort: number; addressCount: number; dnsServers: string[]; fullTunnel: boolean; hasPresharedKey: boolean; mtu: number | null; persistentKeepalive: number };
+let vpnProfiles: WireGuardProfile[] = [];
 const root = document.querySelector<HTMLDivElement>("#app")!;
 const isDesktop = "__TAURI_INTERNALS__" in window;
 
@@ -58,7 +60,9 @@ function draw() {
             <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
             <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
             <article><b>⌫ Remove workspace</b><p>Delete this account label and its local browser profile. Close its account window first.</p><button id="forget">Remove workspace →</button></article>
-            <article><b>⇧ WireGuard profile</b><p>Validate a provider .conf file. This preview does not save keys or start a VPN yet.</p><button id="import-wg">Validate .conf →</button></article>
+            <article><b>⇧ WireGuard profiles</b><p>${vpnProfiles.length} profile(s) saved encrypted in the OS-backed vault. VPN connection is not enabled yet.</p>
+              <div class="profile-list">${vpnProfiles.map((profile) => `<div class="profile-row"><span>${esc(profile.name)}<small>${esc(profile.endpointHost)}:${profile.endpointPort}</small></span><button data-wg-delete="${esc(profile.id)}">Delete</button></div>`).join("") || "<small>No imported profiles yet.</small>"}</div>
+              <button id="import-wg">Import encrypted .conf →</button></article>
           </section>` : "<p>Select or add a workspace.</p>"}
         <footer class="disclaimer">Independent implementation · Credentials are not stored by the workspace shell</footer>
       </main>
@@ -119,7 +123,7 @@ function bind(current?: Account) {
   }));
   root.querySelector("#import-wg")?.addEventListener("click", () => {
     if (!isDesktop) {
-      alert("WireGuard config validation is available in the native desktop build.");
+      alert("Encrypted WireGuard profile import is available in the native desktop build.");
       return;
     }
     root.querySelector<HTMLInputElement>("#wg-config")?.click();
@@ -128,27 +132,37 @@ function bind(current?: Account) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+    let configText = "";
     try {
-      const configText = await file.text();
-      const summary = await invoke<{
-        endpointHost: string;
-        endpointPort: number;
-        addressCount: number;
-        dnsServers: string[];
-        hasPresharedKey: boolean;
-        fullTunnel: boolean;
-        mtu: number | null;
-        persistentKeepalive: number;
-      }>("validate_wireguard_config", { configText });
-      alert(
-        `WireGuard config is valid.\\nEndpoint: ${summary.endpointHost}:${summary.endpointPort}\\nAddresses: ${summary.addressCount}\\nDNS: ${summary.dnsServers.join(", ") || "not set"}\\nFull tunnel: ${summary.fullTunnel ? "yes" : "no"}\\n\\nThe config has NOT been saved and VPN is NOT connected in this build.`,
-      );
+      const profileName = prompt("Name this VPN location", file.name.replace(/\\.conf$/i, ""));
+      if (!profileName?.trim()) return;
+      configText = await file.text();
+      const saved = await invoke<WireGuardProfile>("save_wireguard_profile", {
+        profileName: profileName.trim(),
+        configText,
+      });
+      await refreshVpnProfiles();
+      alert(`Saved "${saved.name}" encrypted in the OS credential-backed vault.\\nEndpoint: ${saved.endpointHost}:${saved.endpointPort}\\nFull tunnel: ${saved.fullTunnel ? "yes" : "no"}\\n\\nVPN is not connected in this build yet.`);
     } catch (error) {
-      alert(`Config rejected: ${String(error)}`);
+      alert(`Profile import failed: ${String(error)}`);
     } finally {
+      configText = "";
       input.value = "";
     }
   });
+  root.querySelectorAll<HTMLElement>("[data-wg-delete]").forEach((element) =>
+    element.addEventListener("click", async () => {
+      const id = element.dataset.wgDelete;
+      const profile = vpnProfiles.find((item) => item.id === id);
+      if (!id || !profile || !confirm(`Delete encrypted VPN profile "${profile.name}"?`)) return;
+      try {
+        await invoke("remove_wireguard_profile", { profileId: id });
+        await refreshVpnProfiles();
+      } catch (error) {
+        alert(`Could not delete VPN profile: ${String(error)}`);
+      }
+    }),
+  );
   root.querySelector("#forget")?.addEventListener("click", async () => {
     if (!current) return;
     const accepted = confirm(`Remove "${current.name}" and delete its local Muse browser profile? This signs that profile out on this device.`);
@@ -193,4 +207,15 @@ function add() {
   });
 }
 
+async function refreshVpnProfiles() {
+  if (!isDesktop) return;
+  try {
+    vpnProfiles = await invoke<WireGuardProfile[]>("list_wireguard_profiles");
+    draw();
+  } catch (error) {
+    console.warn("Could not load encrypted VPN profile metadata", error);
+  }
+}
+
 draw();
+void refreshVpnProfiles();
