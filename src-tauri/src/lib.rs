@@ -91,7 +91,8 @@ fn connect_wireguard_profile_inner(
         if !tunnel.is_running()? {
             return Err("WireGuard sidecar stopped during startup.".into());
         }
-        let exit_ip = probe_public_ip(Some(&tunnel.proxy_url()))?;
+        let proxy_url = tunnel.proxy_url();
+        let exit_ip = probe_public_ip(Some(proxy_url.as_str()))?;
         if direct_ip == exit_ip {
             return Err("VPN exit IP matches the direct connection; refusing to mark the tunnel connected.".to_string());
         }
@@ -274,7 +275,7 @@ fn save_wireguard_profile(
     config_text: String,
 ) -> Result<vault::StoredProfile, String> {
     let secret_text = Zeroizing::new(config_text);
-    vault::save_profile(&app, &profile_name, &secret_text)
+    vault::save_profile(&app, &profile_name, secret_text.as_str())
 }
 
 #[tauri::command]
