@@ -4,10 +4,11 @@
 - [x] Phase 2 foundation — native account windows with persistent per-account WebView profiles.
 - [x] Phase 2 security baseline — shell-only Tauri capability and explicit application command ACL.
 - [x] Phase 3 parser — strict WireGuard .conf validation, key-format checks, CIDR/endpoint validation, dangerous directive rejection, and unit tests.
-- [x] Phase 3 vault implementation — AES-256-GCM encrypted profile files, random nonce per save, OS keychain master key, secure file permissions on Unix, and no plaintext fallback.
-- [ ] Phase 2/3 verification — cross-platform builds, real Muse login/OAuth popup tests, account profile deletion tests, and OS keychain runtime tests.
-- [ ] Phase 4 — pinned WireGuard sidecar, local SOCKS5 forwarder, route state machine, DNS handling, firewall kill switch, reconnect handling, and exit-IP verification.
-- [ ] Phase 5 — timezone/language synchronization and Android VpnService implementation.
-- [ ] Phase 6 — signed installers, release automation, end-to-end tests, and security review.
+- [x] Phase 3 vault implementation — AES-256-GCM encrypted profile files, random nonce per save, OS keychain master key, secure Unix file permissions, and no plaintext fallback.
+- [x] Phase 4 implementation baseline — pinned wireproxy sidecar downloader, local HTTP CONNECT forwarder with blocked/direct/tunnel modes, exit-IP verification, and process/health fail-closed handling.
+- [ ] Phase 2–4 verification — Windows/macOS/Linux builds, real Muse login/OAuth popup tests, keychain runtime tests, tunnel connection tests, DNS leak tests, and active-route switch tests.
+- [ ] Phase 4 hardening — OS firewall/kill switch, DNS leak test harness, sidecar crash recovery, stale tunnel cleanup, and signed release artifacts.
+- [ ] Phase 5 — timezone/language synchronization and Android VPN implementation.
+- [ ] Phase 6 — end-to-end tests, security review, privacy review, and production release.
 
 A source change is not a verified release. Mark a milestone production-ready only after supported-platform builds and behavior tests pass.
