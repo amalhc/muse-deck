@@ -138,6 +138,11 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
         return;
     }
 
+    let _ = client.set_read_timeout(None);
+    let _ = client.set_write_timeout(None);
+    let _ = upstream.set_read_timeout(None);
+    let _ = upstream.set_write_timeout(None);
+
     if request.connect {
         if client.write_all(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: Muse-Deck\r\n\r\n").is_err() {
             let _ = upstream.shutdown(Shutdown::Both);
@@ -349,5 +354,7 @@ fn connect_upstream_http(host: &str, port: u16, target_host: &str, target_port: 
     if status != Some(200) {
         return Err(io::Error::new(io::ErrorKind::ConnectionRefused, "upstream HTTP CONNECT was not accepted"));
     }
+    stream.set_read_timeout(None)?;
+    stream.set_write_timeout(None)?;
     Ok(stream)
 }
