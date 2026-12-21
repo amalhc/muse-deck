@@ -77,3 +77,21 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("failed to run Muse Deck");
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::account_window_label;
+
+    #[test]
+    fn account_labels_are_validated_and_stable() {
+        assert_eq!(
+            account_window_label("account_123").unwrap(),
+            "account-account_123"
+        );
+        assert!(account_window_label("").is_err());
+        assert!(account_window_label("../escape").is_err());
+        assert!(account_window_label("contains spaces").is_err());
+        assert!(account_window_label(&"x".repeat(65)).is_err());
+    }
+}
