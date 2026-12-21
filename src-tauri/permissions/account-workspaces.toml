@@ -1,5 +1,3 @@
-"$schema" = "../gen/schemas/desktop-schema.json"
-
 [[permission]]
 identifier = "allow-account-workspaces"
 description = "Allows the trusted Muse Deck shell to open and sleep isolated account windows."
