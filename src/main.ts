@@ -92,7 +92,7 @@ function bind(current?: Account) {
     if (!current) return;
     try {
       if (current.status === "active") {
-        if (isDesktop) await invoke("sleep_account_workspace", { accountId: current.id });
+        if (isDesktop) await invoke("hide_account_workspace", { accountId: current.id });
         mutate((value) => {
           const account = value.accounts.find((item) => item.id === current.id);
           if (account) account.status = "sleeping";
