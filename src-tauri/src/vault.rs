@@ -125,7 +125,7 @@ fn keyring_entry() -> Result<Entry, String> {
         .map_err(|e| format!("OS credential store is unavailable: {e}"))
 }
 
-fn master_key() -> Result<Zeroizing<Vec<u8>>, String> {
+fn get_or_create_master_key() -> Result<Zeroizing<Vec<u8>>, String> {
     let _guard = KEYRING_LOCK.get_or_init(|| Mutex::new(())).lock()
         .map_err(|_| "VPN vault lock is unavailable.".to_string())?;
     let entry = keyring_entry()?;
@@ -145,8 +145,23 @@ fn master_key() -> Result<Zeroizing<Vec<u8>>, String> {
     }
 }
 
+fn read_existing_master_key() -> Result<Zeroizing<Vec<u8>>, String> {
+    let _guard = KEYRING_LOCK.get_or_init(|| Mutex::new(())).lock()
+        .map_err(|_| "VPN vault lock is unavailable.".to_string())?;
+    let entry = keyring_entry()?;
+    let mut key = entry.get_secret().map_err(|error| match error {
+        keyring::Error::NoEntry => "VPN vault key is missing from the OS credential store. Re-import your VPN profiles.".to_string(),
+        other => format!("Cannot access the OS credential store: {other}"),
+    })?;
+    if key.len() != 32 {
+        key.zeroize();
+        return Err("Stored VPN vault key has an invalid length.".into());
+    }
+    Ok(Zeroizing::new(key))
+}
+
 fn encrypt_config(plaintext: &str) -> Result<Vec<u8>, String> {
-    let key = master_key()?;
+    let key = get_or_create_master_key()?;
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|_| "VPN vault encryption key is invalid.".to_string())?;
     let mut nonce = [0u8; NONCE_LEN];
