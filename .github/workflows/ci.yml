@@ -172,6 +172,8 @@ jobs:
           retention-days: 14
       - name: Build Android preview APK
         run: npm run tauri -- android build --debug --apk --target aarch64 --ci
+      - name: Verify merged WireGuard VPN service manifest
+        run: node scripts/verify-android-vpn-manifest.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: muse-deck-android-preview
