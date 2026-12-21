@@ -1,19 +1,33 @@
 # Architecture and security boundaries
 
-The current app has a Vite-rendered shell and an optional Tauri 2 native entry point. Native account sessions and network routing are intentionally not implemented in this first scaffold.
+## Implemented in Phase 2
 
-## Planned process model
+- **Shell webview:** trusted local UI. It alone receives the Tauri core:default capability.
+- **Native account windows:** Rust creates one external Muse webview window per account. The account window label is derived from a validated account ID.
+- **Profile isolation:** stable per-account UUIDv5 profile identifiers are used on Windows and macOS. Linux uses a distinct on-disk WebView data directory for each account.
+- **No account IPC:** the capability is scoped to the shell window; external account windows are not granted Tauri commands.
+- **URL restriction:** the native account window currently opens only https://muse.ai.
 
-- **Shell webview:** trusted local UI; the only webview allowed to call Tauri commands.
-- **Account webviews:** one persistent native webview profile per account, with no Tauri IPC capability.
-- **Secret vault:** OS keychain-backed encryption; secret material never enters frontend state, logs, or repository files.
-- **Route forwarder:** local SOCKS5 forwarder with explicit Blocked, Direct, and verified tunnel upstream modes.
-- **Tunnel manager:** starts a pinned WireGuard userspace engine and verifies the exit IP before any account page is unblocked.
+The account ID is metadata, not a credential. The shell stores only account labels and UI state in local storage. Muse credentials and cookies are entered and retained by the platform WebView profile, not copied into shell state.
 
-## Required route state transitions
+## Platform caveats
 
-A requested route change first blocks traffic and hides account pages. A route becomes connected only after tunnel health and a public exit-IP check confirm that the exit differs from the direct baseline. Any failed or superseded attempt remains blocked. There is no silent fallback to the direct connection.
+- Windows profile isolation uses WebView2 profiles and requires a sufficiently recent WebView2 Runtime.
+- macOS uses WebKit persistent profiles and requires macOS 14 or later for the profile identifier API.
+- Linux uses a separate WebView data directory per account.
+- The browser-only Vite preview cannot create native isolated windows; its open action is an ordinary external link.
+- Android is not implemented in this milestone.
 
-## Current limitations
+## Still not implemented
 
-The web prototype stores only workspace labels and UI state in browser local storage. It does not authenticate with Muse, create isolated browser profiles, proxy traffic, or provide VPN privacy. The Tauri scaffold currently opens the shell only.
+- OS keychain integration for any app-managed secrets.
+- Account session export/import or profile deletion UI.
+- Muse-specific authentication APIs.
+- WireGuard tunnel, local proxy/forwarder, DNS protection, kill switch, and exit-IP verification.
+- Android VPN integration and signed release packaging.
+
+## Route safety requirements
+
+A requested route change must first block account traffic. A route may be shown as connected only after tunnel health and a public exit-IP check confirm the expected egress. Any failed or superseded attempt remains blocked. There must be no silent fallback to a direct connection.
+
+The current route panel is a status placeholder. It does not provide VPN privacy or protect traffic.
