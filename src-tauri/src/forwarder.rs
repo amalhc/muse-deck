@@ -371,7 +371,7 @@ mod tests {
         proxy.set_mode(Upstream::Blocked);
         let mut client = TcpStream::connect(("127.0.0.1", proxy.port())).unwrap();
         client
-            .write_all(b"CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com:443\\r\\n\\r\\n")
+            .write_all(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
             .unwrap();
         let mut response = String::new();
         client.read_to_string(&mut response).unwrap();
