@@ -1,33 +1,34 @@
 # Architecture and security boundaries
 
-## Implemented in Phase 2
+## Current native account implementation
 
-- **Shell webview:** trusted local UI. It alone receives the Tauri core:default capability.
-- **Native account windows:** Rust creates one external Muse webview window per account. The account window label is derived from a validated account ID.
-- **Profile isolation:** stable per-account UUIDv5 profile identifiers are used on Windows and macOS. Linux uses a distinct on-disk WebView data directory for each account.
-- **No account IPC:** the capability is scoped to the shell window; external account windows are not granted Tauri commands.
-- **URL restriction:** the native account window currently opens only https://muse.ai.
+- **Shell webview:** trusted local UI. The only capability is scoped to window label main.
+- **Application command ACL:** Rust commands are explicitly enrolled through Tauri AppManifest in build.rs. The shell capability grants the allow-account-workspaces permission. The account webviews have no capability and no custom-command permission.
+- **Account windows:** each account opens in a separate native WebView window at the fixed initial destination https://muse.ai.
+- **Stable profiles:** a UUIDv5 derived from the account ID keeps a stable profile identity on Windows and macOS. Linux receives a distinct account-specific WebView data directory.
+- **Frontend storage:** only account labels, pin state, selected account, and workspace state are stored. Passwords, cookies, and VPN material are not stored in shell state.
 
-The account ID is metadata, not a credential. The shell stores only account labels and UI state in local storage. Muse credentials and cookies are entered and retained by the platform WebView profile, not copied into shell state.
+Tauri's profile identifier isolates cookies, local storage, IndexedDB, and cache. Windows requires WebView2 Runtime 101+; macOS profile identifiers require macOS 14+. Linux does not support profile_identifier and uses data_directory instead. See the official Tauri WebView API documentation.
 
-## Platform caveats
+## Platform limits
 
-- Windows profile isolation uses WebView2 profiles and requires a sufficiently recent WebView2 Runtime.
-- macOS uses WebKit persistent profiles and requires macOS 14 or later for the profile identifier API.
-- Linux uses a separate WebView data directory per account.
-- The browser-only Vite preview cannot create native isolated windows; its open action is an ordinary external link.
-- Android is not implemented in this milestone.
+- Windows: persistent profile isolation uses WebView2 profiles.
+- macOS: persistent profile isolation uses WKWebsiteDataStore identifiers on macOS 14+.
+- Linux: per-account WebView data directories are used.
+- Android: no Android implementation is included yet.
+- OAuth and identity-provider popup behavior has not yet been regression-tested. Embedded-browser authentication can be rejected by some identity providers.
 
-## Still not implemented
+## Not implemented
 
-- OS keychain integration for any app-managed secrets.
-- Account session export/import or profile deletion UI.
-- Muse-specific authentication APIs.
-- WireGuard tunnel, local proxy/forwarder, DNS protection, kill switch, and exit-IP verification.
-- Android VPN integration and signed release packaging.
+- Import/validation of WireGuard .conf profiles.
+- WireGuard tunnel engine or platform VPN service.
+- Route state machine, firewall/kill switch, DNS protection, or exit-IP verification.
+- Automatic timezone/language selection from the VPN endpoint.
+- Android VpnService implementation.
+- OS keychain for app-managed secrets, signed installers, or release artifacts.
 
-## Route safety requirements
+## VPN safety requirements for a future implementation
 
-A requested route change must first block account traffic. A route may be shown as connected only after tunnel health and a public exit-IP check confirm the expected egress. Any failed or superseded attempt remains blocked. There must be no silent fallback to a direct connection.
+A route change must first block account traffic. A route may be marked connected only after tunnel health, DNS routing, and public exit-IP verification all pass. Any failed or superseded attempt must remain blocked. There must be no silent fallback to the direct connection.
 
 The current route panel is a status placeholder. It does not provide VPN privacy or protect traffic.
