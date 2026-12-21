@@ -204,6 +204,8 @@ impl Tunnel {
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
+        #[cfg(windows)]
+        drop(self.job.take());
         let _ = fs::remove_file(&self.config_path);
     }
 }
