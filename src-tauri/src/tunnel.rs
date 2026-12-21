@@ -33,8 +33,7 @@ impl Tunnel {
             return Err("This VPN profile has no DNS server. Add a literal DNS IP to prevent fallback to system DNS.".into());
         }
 
-        let http_port = reserve_loopback_port()?;
-        let health_port = reserve_loopback_port()?;
+        let (http_port, health_port) = reserve_loopback_ports()?;
         let runtime_dir = app.path().app_data_dir()
             .map_err(|e| format!("Cannot locate application data directory: {e}"))?
             .join("tunnel-runtime");
@@ -147,10 +146,17 @@ fn random_token() -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn reserve_loopback_port() -> Result<u16, String> {
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .map_err(|e| format!("Cannot reserve a local tunnel port: {e}"))?;
-    listener.local_addr().map(|addr| addr.port()).map_err(|e| e.to_string())
+fn reserve_loopback_ports() -> Result<(u16, u16), String> {
+    let http_listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Cannot reserve the local HTTP proxy port: {e}"))?;
+    let http_port = http_listener.local_addr().map_err(|e| e.to_string())?.port();
+    let health_listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Cannot reserve the tunnel health port: {e}"))?;
+    let health_port = health_listener.local_addr().map_err(|e| e.to_string())?.port();
+    if http_port == health_port {
+        return Err("Could not reserve distinct local tunnel ports.".into());
+    }
+    Ok((http_port, health_port))
 }
 
 fn wait_for_http_listener(child: &mut Child, port: u16, timeout: Duration) -> Result<(), String> {
