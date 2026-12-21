@@ -118,6 +118,26 @@ impl WireGuardConfig {
     }
 }
 
+struct SecretSections {
+    interfaces: Vec<BTreeMap<String, String>>,
+    peers: Vec<BTreeMap<String, String>>,
+}
+
+impl Drop for SecretSections {
+    fn drop(&mut self) {
+        for section in &mut self.interfaces {
+            if let Some(value) = section.get_mut("privatekey") {
+                value.zeroize();
+            }
+        }
+        for section in &mut self.peers {
+            if let Some(value) = section.get_mut("presharedkey") {
+                value.zeroize();
+            }
+        }
+    }
+}
+
 fn invalid(message: &str) -> String {
     message.to_string()
 }
@@ -127,7 +147,14 @@ fn valid_key(value: &str) -> bool {
     if value.len() != 44 || !value.ends_with('=') {
         return false;
     }
-    STANDARD.decode(value).map(|bytes| bytes.len() == 32).unwrap_or(false)
+    match STANDARD.decode(value) {
+        Ok(mut bytes) => {
+            let valid = bytes.len() == 32;
+            bytes.zeroize();
+            valid
+        }
+        Err(_) => false,
+    }
 }
 
 fn valid_hostname(host: &str) -> bool {
@@ -212,8 +239,10 @@ pub fn parse_wireguard_config(text: &str) -> Result<WireGuardConfig, String> {
     }
 
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut interfaces = Vec::<BTreeMap<String, String>>::new();
-    let mut peers = Vec::<BTreeMap<String, String>>::new();
+    let mut sections = SecretSections {
+        interfaces: Vec::<BTreeMap<String, String>>::new(),
+        peers: Vec::<BTreeMap<String, String>>::new(),
+    };
     let mut section: Option<&'static str> = None;
 
     for (index, raw_line) in text.lines().enumerate() {
@@ -224,11 +253,11 @@ pub fn parse_wireguard_config(text: &str) -> Result<WireGuardConfig, String> {
         if line.starts_with('[') && line.ends_with(']') {
             match line[1..line.len() - 1].trim().to_ascii_lowercase().as_str() {
                 "interface" => {
-                    interfaces.push(BTreeMap::new());
+                    sections.interfaces.push(BTreeMap::new());
                     section = Some("interface");
                 }
                 "peer" => {
-                    peers.push(BTreeMap::new());
+                    sections.peers.push(BTreeMap::new());
                     section = Some("peer");
                 }
                 _ => return Err(invalid("Only [Interface] and [Peer] sections are supported.")),
@@ -245,8 +274,8 @@ pub fn parse_wireguard_config(text: &str) -> Result<WireGuardConfig, String> {
             return Err(format!("The {key} directive is rejected for safety."));
         }
         let target = match section {
-            Some("interface") => interfaces.last_mut(),
-            Some("peer") => peers.last_mut(),
+            Some("interface") => sections.interfaces.last_mut(),
+            Some("peer") => sections.peers.last_mut(),
             _ => return Err(format!("Line {} is outside a supported section.", index + 1)),
         }
         .ok_or_else(|| format!("Line {} is outside a supported section.", index + 1))?;
@@ -255,11 +284,11 @@ pub fn parse_wireguard_config(text: &str) -> Result<WireGuardConfig, String> {
         }
     }
 
-    if interfaces.len() != 1 || peers.len() != 1 {
+    if sections.interfaces.len() != 1 || sections.peers.len() != 1 {
         return Err(invalid("A config must contain exactly one [Interface] and one [Peer] section."));
     }
-    let interface = &interfaces[0];
-    let peer = &peers[0];
+    let interface = &sections.interfaces[0];
+    let peer = &sections.peers[0];
     if interface.keys().any(|key| !INTERFACE_KEYS.contains(&key.as_str())) {
         return Err(invalid("The [Interface] section contains an unsupported directive."));
     }
@@ -275,8 +304,7 @@ pub fn parse_wireguard_config(text: &str) -> Result<WireGuardConfig, String> {
     if !valid_key(public_key) {
         return Err(invalid("PublicKey must be a valid 32-byte base64 WireGuard key."));
     }
-    let preshared_key = peer.get("presharedkey").cloned();
-    if preshared_key.as_deref().is_some_and(|key| !valid_key(key)) {
+    if peer.get("presharedkey").is_some_and(|key| !valid_key(key)) {
         return Err(invalid("PresharedKey must be a valid 32-byte base64 WireGuard key."));
     }
 
@@ -326,10 +354,14 @@ pub fn parse_wireguard_config(text: &str) -> Result<WireGuardConfig, String> {
         None => 25,
     };
 
+    let private_key = sections.interfaces[0].remove("privatekey").unwrap();
+    let public_key = sections.peers[0].remove("publickey").unwrap();
+    let preshared_key = sections.peers[0].remove("presharedkey");
+
     Ok(WireGuardConfig {
-        private_key: private_key.trim().to_string(),
-        public_key: public_key.trim().to_string(),
-        preshared_key: preshared_key.map(|key| key.trim().to_string()),
+        private_key,
+        public_key,
+        preshared_key,
         addresses,
         dns,
         endpoint_host,
