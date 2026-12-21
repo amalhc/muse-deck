@@ -85,9 +85,9 @@ fn connect_wireguard_profile(
 
     match result {
         Ok((tunnel, direct_ip, exit_ip)) => {
-            let port = tunnel.socks_port();
+            let port = tunnel.http_port();
             *state.tunnel.lock().unwrap_or_else(|e| e.into_inner()) = Some(tunnel);
-            state.forwarder.set_mode(Upstream::Socks5 {
+            state.forwarder.set_mode(Upstream::HttpConnect {
                 host: "127.0.0.1".into(),
                 port,
             });
