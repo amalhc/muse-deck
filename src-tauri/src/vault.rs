@@ -125,7 +125,7 @@ fn keyring_entry() -> Result<Entry, String> {
         .map_err(|e| format!("OS credential store is unavailable: {e}"))
 }
 
-fn get_or_create_master_key() -> Result<Zeroizing<Vec<u8>>, String> {
+fn get_or_create_master_key(allow_create: bool) -> Result<Zeroizing<Vec<u8>>, String> {
     let _guard = KEYRING_LOCK.get_or_init(|| Mutex::new(())).lock()
         .map_err(|_| "VPN vault lock is unavailable.".to_string())?;
     let entry = keyring_entry()?;
@@ -135,12 +135,13 @@ fn get_or_create_master_key() -> Result<Zeroizing<Vec<u8>>, String> {
             key.zeroize();
             Err("Stored VPN vault key has an invalid length; refusing to replace it.".into())
         }
-        Err(keyring::Error::NoEntry) => {
+        Err(keyring::Error::NoEntry) if allow_create => {
             let mut key = Zeroizing::new(vec![0u8; 32]);
             getrandom::fill(&mut key).map_err(|e| format!("Secure random generator unavailable: {e}"))?;
             entry.set_secret(&key).map_err(|e| format!("Cannot save VPN vault key in the OS credential store: {e}"))?;
             Ok(key)
         }
+        Err(keyring::Error::NoEntry) => Err("VPN vault key is missing; refusing to replace it while encrypted profiles exist.".into()),
         Err(error) => Err(format!("Cannot access the OS credential store: {error}")),
     }
 }
@@ -160,8 +161,8 @@ fn read_existing_master_key() -> Result<Zeroizing<Vec<u8>>, String> {
     Ok(Zeroizing::new(key))
 }
 
-fn encrypt_config(plaintext: &str) -> Result<Vec<u8>, String> {
-    let key = get_or_create_master_key()?;
+fn encrypt_config(plaintext: &str, allow_key_creation: bool) -> Result<Vec<u8>, String> {
+    let key = get_or_create_master_key(allow_key_creation)?;
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|_| "VPN vault encryption key is invalid.".to_string())?;
     let mut nonce = [0u8; NONCE_LEN];
@@ -213,7 +214,7 @@ pub fn save_profile<R: tauri::Runtime>(
 
     let id = Uuid::new_v4().to_string();
     let filename = format!("{id}.bin");
-    let encrypted = encrypt_config(config_text)?;
+    let encrypted = encrypt_config(config_text, index.profiles.is_empty())?;
     let profile_path = dir.join(&filename);
     write_atomic(&profile_path, &encrypted)?;
 
