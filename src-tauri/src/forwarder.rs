@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     io::{self, Read, Write},
-    net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs},
+    net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex,
@@ -101,6 +101,7 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
     };
 
     let (mode, generation) = Forwarder::snapshot(&inner);
+    let mut upstream_response: Option<Vec<u8>> = None;
     let mut upstream = match mode {
         Upstream::Blocked => {
             let _ = reply(&mut client, 0x02);
@@ -115,12 +116,11 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
         },
         Upstream::Socks5 { host, port } => match connect_upstream_socks5(&host, port, &request.raw) {
             Ok((stream, response)) => {
-                if client.write_all(&response).is_err() {
-                    return;
-                }
                 if response.get(1).copied() != Some(0x00) {
+                    let _ = client.write_all(&response);
                     return;
                 }
+                upstream_response = Some(response);
                 stream
             }
             Err(_) => {
@@ -137,7 +137,12 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
         return;
     }
 
-    if matches!(mode, Upstream::Direct) && reply(&mut client, 0x00).is_err() {
+    if let Some(response) = upstream_response {
+        if client.write_all(&response).is_err() {
+            let _ = upstream.shutdown(Shutdown::Both);
+            return;
+        }
+    } else if reply(&mut client, 0x00).is_err() {
         let _ = upstream.shutdown(Shutdown::Both);
         return;
     }
@@ -316,9 +321,4 @@ fn connect_upstream_socks5(host: &str, port: u16, request: &[u8]) -> io::Result<
         _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid upstream address type")),
     }
     Ok((stream, response))
-}
-
-#[allow(dead_code)]
-fn _socket_addr_is_loopback(address: SocketAddr) -> bool {
-    address.ip().is_loopback()
 }
