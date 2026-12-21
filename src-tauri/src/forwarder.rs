@@ -108,7 +108,9 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
     };
 
     let (mode, generation) = Forwarder::snapshot(&inner);
-    let mut upstream = match mode {
+    // Local app/IPC endpoints must remain reachable even while external traffic is blocked or tunneled.
+    let effective_mode = if is_loopback_host(&request.host) { Upstream::Direct } else { mode.clone() };
+    let mut upstream = match effective_mode {
         Upstream::Blocked => {
             let _ = write_http_error(&mut client, 503, "Route Blocked");
             return;
@@ -268,6 +270,12 @@ fn read_http_request(stream: &mut TcpStream) -> io::Result<HttpRequest> {
         connect,
         forwarded_headers: forwarded,
     })
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost")
+        || host.to_ascii_lowercase().ends_with(".localhost")
+        || host.parse::<std::net::IpAddr>().map(|ip| ip.is_loopback()).unwrap_or(false)
 }
 
 fn valid_host(host: &str) -> bool {
