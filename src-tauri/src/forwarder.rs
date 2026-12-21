@@ -368,7 +368,8 @@ fn connect_upstream_http(host: &str, port: u16, username: &str, password: &str, 
     let authorization = zeroize::Zeroizing::new(STANDARD.encode(credentials.as_bytes()));
     write!(
         stream,
-        "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Authorization: Basic {authorization}\r\nProxy-Connection: Keep-Alive\r\n\r\n"
+        "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Authorization: Basic {}\r\nProxy-Connection: Keep-Alive\r\n\r\n",
+        authorization.as_str()
     )?;
     stream.flush()?;
 
