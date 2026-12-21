@@ -18,7 +18,6 @@ base64 = "0.22"
 tauri = { version = "2", features = ["macos-proxy"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-tauri = { version = "2", features = ["macos-proxy"] }
 url = "2"
 serde = { version = "1", features = ["derive"] }
 base64 = "0.22"
