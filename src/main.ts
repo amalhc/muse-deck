@@ -183,7 +183,12 @@ function bind(current?: Account) {
     element.addEventListener("click", async () => {
       const id = element.dataset.wgDelete;
       const profile = vpnProfiles.find((item) => item.id === id);
-      if (!id || !profile || !confirm(`Delete encrypted VPN profile "${profile.name}"?`)) return;
+      if (!id || !profile) return;
+      if (routeStatus.profileId === id && (routeStatus.phase === "connected" || routeStatus.phase === "connecting")) {
+        alert("Disconnect this VPN profile before deleting it.");
+        return;
+      }
+      if (!confirm(`Delete encrypted VPN profile "${profile.name}"?`)) return;
       try {
         await invoke("remove_wireguard_profile", { profileId: id });
         await refreshVpnProfiles();
@@ -259,3 +264,4 @@ async function refreshVpnProfiles() {
 draw();
 void refreshVpnProfiles();
 void refreshRouteStatus();
+window.setInterval(() => void refreshRouteStatus(), 5000);
