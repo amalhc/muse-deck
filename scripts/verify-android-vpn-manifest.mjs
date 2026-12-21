@@ -24,11 +24,11 @@ if (manifests.length === 0) {
 }
 
 const expected = [
-  ['WireGuard GoBackend VPN service', /com\\.wireguard\\.android\\.backend\\.GoBackend\\$VpnService/],
-  ['BIND_VPN_SERVICE protection', /android\\.permission\\.BIND_VPN_SERVICE/],
-  ['VPN service intent action', /android\\.net\\.VpnService/],
+  ['WireGuard GoBackend VPN service', /com\.wireguard\.android\.backend\.GoBackend\$VpnService/],
+  ['BIND_VPN_SERVICE protection', /android\.permission\.BIND_VPN_SERVICE/],
+  ['VPN service intent action', /android\.net\.VpnService/],
 ];
-const merged = (await Promise.all(manifests.map(path => readFile(path, "utf8")))).join("\\n");
+const merged = (await Promise.all(manifests.map(path => readFile(path, "utf8")))).join("\n");
 const missing = expected.filter(([, pattern]) => !pattern.test(merged));
 for (const [label, pattern] of expected) {
   console.log(`${pattern.test(merged) ? "PASS" : "FAIL"} ${label}`);
