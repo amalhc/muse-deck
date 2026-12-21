@@ -250,6 +250,9 @@ fn read_http_request(stream: &mut TcpStream) -> io::Result<HttpRequest> {
         }
         let host = url.host_str().unwrap().trim_start_matches('[').trim_end_matches(']').to_string();
         let port = url.port().unwrap_or(80);
+        if port == 0 {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid port"));
+        }
         let mut path = if url.path().is_empty() { "/".to_string() } else { url.path().to_string() };
         if let Some(query) = url.query() {
             path.push('?');
