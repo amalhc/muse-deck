@@ -146,7 +146,7 @@ function bind(current?: Account) {
         draw();
       } catch (error) {
         await refreshRouteStatus();
-        alert(`VPN connection failed. Traffic remains blocked until you choose Return to direct.\\n${String(error)}`);
+        alert(`VPN connection failed. Traffic remains blocked until you choose Return to direct.\n${String(error)}`);
       }
     }),
   );
@@ -171,7 +171,7 @@ function bind(current?: Account) {
         configText,
       });
       await refreshVpnProfiles();
-      alert(`Saved "${saved.name}" encrypted in the OS credential-backed vault.\\nEndpoint: ${saved.endpointHost}:${saved.endpointPort}\\nFull tunnel: ${saved.fullTunnel ? "yes" : "no"}\\n\\nYou can connect this saved profile from the list.`);
+      alert(`Saved "${saved.name}" encrypted in the OS credential-backed vault.\nEndpoint: ${saved.endpointHost}:${saved.endpointPort}\nFull tunnel: ${saved.fullTunnel ? "yes" : "no"}\n\nYou can connect this saved profile from the list.`);
     } catch (error) {
       alert(`Profile import failed: ${String(error)}`);
     } finally {
