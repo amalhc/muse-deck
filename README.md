@@ -16,7 +16,7 @@ An independent implementation inspired by the public project concept in [moccala
 
 ## Not yet complete
 
-This is not yet a full replacement for Muse Deck. It can validate and save standard WireGuard .conf profiles encrypted with AES-256-GCM; the vault key is held by the platform credential store. It does **not** yet start a WireGuard tunnel. Kill-switch/firewall enforcement, DNS leak protection, exit-IP verification, automatic timezone/language matching, Android VPN support, and signed production installers are also not implemented. The route panel is intentionally marked as not connected and does not protect traffic.
+This is not yet a full replacement for Muse Deck. It can validate and save standard WireGuard .conf profiles encrypted with AES-256-GCM; the vault key is held by the platform credential store. It can start a WireGuard userspace sidecar through a local HTTP CONNECT forwarder, checks that the exit IP differs from the direct IP before enabling account windows, and blocks traffic if the sidecar exits or repeated exit-IP checks fail. This routes Muse Deck account windows (and the shell on Windows), not all device traffic. System-wide firewall/kill-switch enforcement, packet-level DNS leak testing, automatic timezone/language matching, Android VPN support, and signed production installers are not implemented. The HTTP CONNECT route is designed to keep target DNS resolution inside the WireGuard sidecar; it still requires DNS leak testing on each supported WebView platform. The route panel is intentionally marked as not connected and does not protect traffic.
 
 ## Development
 
@@ -31,6 +31,7 @@ Desktop app (requires Rust, Tauri platform prerequisites, and a supported system
 
 ```sh
 npm run tauri -- dev
+npm run fetch:wireproxy
 npm run tauri -- build
 ```
 
