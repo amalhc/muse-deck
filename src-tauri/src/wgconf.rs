@@ -368,6 +368,8 @@ PersistentKeepalive = 25
         assert!(generated.contains("[http]"));
         assert!(generated.contains("ResolveStrategy = auto"));
         assert!(generated.contains("BindAddress = 127.0.0.1:25344"));
+        assert!(generated.contains("Username = $MUSE_DECK_PROXY_USER"));
+        assert!(generated.contains("Password = $MUSE_DECK_PROXY_PASS"));
     }
 
     #[test]
