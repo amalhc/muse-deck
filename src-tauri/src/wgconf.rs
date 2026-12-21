@@ -342,7 +342,7 @@ mod tests {
     const VALID: &str = "[Interface]
 PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 Address = 10.0.0.2/32, fd00::2/128
-DNS = 1.1.1.1, example.com
+DNS = 1.1.1.1, 8.8.8.8
 MTU = 1420
 
 [Peer]
@@ -371,6 +371,12 @@ PersistentKeepalive = 25
         assert!(parse_wireguard_config(&unsafe_config).unwrap_err().contains("postup"));
         let unknown = VALID.replace("MTU = 1420", "Table = auto");
         assert!(parse_wireguard_config(&unknown).is_err());
+    }
+
+    #[test]
+    fn rejects_dns_hostnames_to_avoid_system_resolver_fallback() {
+        let config = VALID.replace("DNS = 1.1.1.1, 8.8.8.8", "DNS = resolver.example.com");
+        assert!(parse_wireguard_config(&config).unwrap_err().contains("literal IP"));
     }
 
     #[test]
