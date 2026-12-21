@@ -46,7 +46,7 @@ function draw() {
       </aside>
       <main>
         <header><div><small>YOUR WORKSPACE</small><h1>${current ? esc(current.name) : "Welcome"}</h1></div><span class="pill">PHASE 2</span></header>
-        <section class="route"><b>⌁</b><div><strong>Private route · ${esc(routeStatus.phase)}</strong><small>${routeStatus.exitIp ? `Exit IP: ${esc(routeStatus.exitIp)}` : routeStatus.error ? esc(routeStatus.error) : routeStatus.phase === "direct" ? "Traffic is using the normal connection." : "Traffic is blocked while the route changes."}</small></div><span>${routeStatus.phase === "connected" ? "● VPN connected" : routeStatus.phase === "direct" ? "● Direct" : routeStatus.phase === "connecting" ? "● Connecting" : routeStatus.phase === "disconnecting" ? "● Disconnecting" : "● Blocked"}</span>${routeStatus.phase !== "direct" ? '<button id="disconnect">Return to direct</button>' : ""}</section>
+        <section class="route"><b>⌁</b><div><strong>App-only route · ${esc(routeStatus.phase)}</strong><small>${routeStatus.exitIp ? `Exit IP: ${esc(routeStatus.exitIp)}` : routeStatus.error ? esc(routeStatus.error) : routeStatus.phase === "direct" ? "Traffic is using the normal connection." : "Traffic is blocked while the route changes."}</small></div><span>${routeStatus.phase === "connected" ? "● VPN connected" : routeStatus.phase === "direct" ? "● Direct" : routeStatus.phase === "connecting" ? "● Connecting" : routeStatus.phase === "disconnecting" ? "● Disconnecting" : "● Blocked"}</span>${routeStatus.phase !== "direct" ? '<button id="disconnect">Return to direct</button>' : ""}</section>
         <input id="wg-config" type="file" accept=".conf,text/plain" hidden>
         ${current ? `
           <section class="hero">
