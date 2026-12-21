@@ -30,6 +30,7 @@
   },
   "bundle": {
     "active": true,
+    "icon": [],
     "targets": "all",
     "externalBin": [
       "binaries/wireproxy"
