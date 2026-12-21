@@ -469,7 +469,7 @@ mod tests {
         let worker = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut headers = Vec::new();
-            while !headers.ends_with(b"\\r\\n\\r\\n") {
+            while !headers.ends_with(b"\r\n\r\n") {
                 let mut byte = [0u8; 1];
                 stream.read_exact(&mut byte).unwrap();
                 headers.push(byte[0]);
@@ -477,7 +477,7 @@ mod tests {
             let headers = String::from_utf8(headers).unwrap();
             assert!(headers.contains("CONNECT example.com:443"));
             assert!(headers.contains("Proxy-Authorization: Basic dXNlcjpwYXNz"));
-            stream.write_all(b"HTTP/1.1 200 Connection Established\\r\\n\\r\\n").unwrap();
+            stream.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").unwrap();
             let mut payload = [0u8; 4];
             stream.read_exact(&mut payload).unwrap();
             assert_eq!(&payload, b"ping");
