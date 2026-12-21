@@ -59,7 +59,7 @@ fn open_account_workspace(
 }
 
 #[tauri::command]
-fn sleep_account_workspace(app: tauri::AppHandle, account_id: String) -> Result<(), String> {
+fn hide_account_workspace(app: tauri::AppHandle, account_id: String) -> Result<(), String> {
     let label = account_window_label(&account_id)?;
     if let Some(window) = app.get_webview_window(&label) {
         window.hide().map_err(|e| e.to_string())?;
@@ -72,7 +72,7 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             open_account_workspace,
-            sleep_account_workspace
+            hide_account_workspace
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Muse Deck");
