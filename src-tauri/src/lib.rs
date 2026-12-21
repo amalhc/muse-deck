@@ -2,6 +2,29 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use uuid::Uuid;
 
 mod wgconf;
+mod vault;
+use zeroize::Zeroizing;
+
+
+#[tauri::command]
+fn save_wireguard_profile(
+    app: tauri::AppHandle,
+    profile_name: String,
+    config_text: String,
+) -> Result<vault::StoredProfile, String> {
+    let secret_text = Zeroizing::new(config_text);
+    vault::save_profile(&app, &profile_name, &secret_text)
+}
+
+#[tauri::command]
+fn list_wireguard_profiles(app: tauri::AppHandle) -> Result<Vec<vault::StoredProfile>, String> {
+    vault::list_profiles(&app)
+}
+
+#[tauri::command]
+fn remove_wireguard_profile(app: tauri::AppHandle, profile_id: String) -> Result<(), String> {
+    vault::remove_profile(&app, &profile_id)
+}
 
 #[tauri::command]
 fn validate_wireguard_config(config_text: String) -> Result<wgconf::WireGuardSummary, String> {
@@ -118,7 +141,10 @@ pub fn run() {
             open_account_workspace,
             hide_account_workspace,
             forget_account_profile,
-            validate_wireguard_config
+            validate_wireguard_config,
+            save_wireguard_profile,
+            list_wireguard_profiles,
+            remove_wireguard_profile
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Muse Deck");
