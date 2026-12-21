@@ -12,12 +12,23 @@ use std::{
     time::Duration,
 };
 use url::Url;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use zeroize::Zeroize;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Upstream {
     Blocked,
     Direct,
-    HttpConnect { host: String, port: u16 },
+    HttpConnect { host: String, port: u16, username: String, password: String },
+}
+
+impl Drop for Upstream {
+    fn drop(&mut self) {
+        if let Self::HttpConnect { username, password, .. } = self {
+            username.zeroize();
+            password.zeroize();
+        }
+    }
 }
 
 struct Inner {
@@ -122,8 +133,8 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
                 return;
             }
         },
-        Upstream::HttpConnect { host, port } => {
-            match connect_upstream_http(&host, port, &request.host, request.port) {
+        Upstream::HttpConnect { host, port, username, password } => {
+            match connect_upstream_http(&host, port, &username, &password, &request.host, request.port) {
                 Ok(stream) => stream,
                 Err(_) => {
                     let _ = write_http_error(&mut client, 502, "VPN Upstream Unavailable");
@@ -340,7 +351,7 @@ fn connect_direct(host: &str, port: u16) -> io::Result<TcpStream> {
     Err(last_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "host did not resolve")))
 }
 
-fn connect_upstream_http(host: &str, port: u16, target_host: &str, target_port: u16) -> io::Result<TcpStream> {
+fn connect_upstream_http(host: &str, port: u16, username: &str, password: &str, target_host: &str, target_port: u16) -> io::Result<TcpStream> {
     let address = (host, port)
         .to_socket_addrs()?
         .next()
@@ -353,9 +364,11 @@ fn connect_upstream_http(host: &str, port: u16, target_host: &str, target_port: 
     } else {
         format!("{target_host}:{target_port}")
     };
+    let credentials = zeroize::Zeroizing::new(format!("{username}:{password}"));
+    let authorization = zeroize::Zeroizing::new(STANDARD.encode(credentials.as_bytes()));
     write!(
         stream,
-        "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Connection: Keep-Alive\r\n\r\n"
+        "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Authorization: Basic {authorization}\r\nProxy-Connection: Keep-Alive\r\n\r\n"
     )?;
     stream.flush()?;
 
