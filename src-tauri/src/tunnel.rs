@@ -27,12 +27,14 @@ pub struct Tunnel {
 #[cfg(windows)]
 struct JobHandle(windows_sys::Win32::Foundation::HANDLE);
 
+// SAFETY: the handle is only closed on drop and assigned once during spawn; it is not used concurrently.
 #[cfg(windows)]
 unsafe impl Send for JobHandle {}
 
 #[cfg(windows)]
 impl Drop for JobHandle {
     fn drop(&mut self) {
+        // SAFETY: this handle is created by CreateJobObjectW and closed exactly once here.
         unsafe {
             windows_sys::Win32::Foundation::CloseHandle(self.0);
         }
@@ -47,14 +49,17 @@ fn assign_kill_on_close(child: &Child) -> Option<JobHandle> {
         SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
+    // SAFETY: null security attributes/name are valid; the job handle is checked before use.
     unsafe {
         let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
         if job.is_null() {
             return None;
         }
         let handle = JobHandle(job);
+        // SAFETY: the all-zero state is valid before setting the one limit flag.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // SAFETY: info is fully initialized and remains alive for the duration of the call.
         if SetInformationJobObject(
             job,
             JobObjectExtendedLimitInformation,
@@ -63,6 +68,7 @@ fn assign_kill_on_close(child: &Child) -> Option<JobHandle> {
         ) == 0 {
             return None;
         }
+        // SAFETY: child.as_raw_handle() is valid while the Child is alive; job is a valid job handle.
         if AssignProcessToJobObject(job, child.as_raw_handle() as _) == 0 {
             return None;
         }
@@ -124,6 +130,7 @@ impl Tunnel {
             command.creation_flags(CREATE_NO_WINDOW);
         }
         #[cfg(target_os = "linux")]
+        // SAFETY: pre_exec runs after fork; the closure uses only async-signal-safe libc calls.
         unsafe {
             use std::os::unix::process::CommandExt;
             let parent_pid = libc::getpid();
