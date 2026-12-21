@@ -6,7 +6,9 @@ let state: State = load();
 let filter = "all";
 let query = "";
 type WireGuardProfile = { id: string; name: string; endpointHost: string; endpointPort: number; addressCount: number; dnsServers: string[]; fullTunnel: boolean; hasPresharedKey: boolean; mtu: number | null; persistentKeepalive: number };
+type RouteStatus = { phase: string; profileId: string | null; directIp: string | null; exitIp: string | null; error: string | null };
 let vpnProfiles: WireGuardProfile[] = [];
+let routeStatus: RouteStatus = { phase: "direct", profileId: null, directIp: null, exitIp: null, error: null };
 const root = document.querySelector<HTMLDivElement>("#app")!;
 const isDesktop = "__TAURI_INTERNALS__" in window;
 
@@ -44,7 +46,7 @@ function draw() {
       </aside>
       <main>
         <header><div><small>YOUR WORKSPACE</small><h1>${current ? esc(current.name) : "Welcome"}</h1></div><span class="pill">PHASE 2</span></header>
-        <section class="route"><b>⌁</b><div><strong>Private route</strong><small>VPN routing is not enabled. Account windows use isolated browser profiles.</small></div><span>● Not connected</span></section>
+        <section class="route"><b>⌁</b><div><strong>Private route · ${esc(routeStatus.phase)}</strong><small>${routeStatus.exitIp ? `Exit IP: ${esc(routeStatus.exitIp)}` : routeStatus.error ? esc(routeStatus.error) : routeStatus.phase === "direct" ? "Traffic is using the normal connection." : "Traffic is blocked while the route changes."}</small></div><span>${routeStatus.phase === "connected" ? "● VPN connected" : routeStatus.phase === "direct" ? "● Direct" : routeStatus.phase === "connecting" ? "● Connecting" : "● Blocked"}</span>${routeStatus.phase !== "direct" ? '<button id="disconnect">Return to direct</button>' : ""}</section>
         <input id="wg-config" type="file" accept=".conf,text/plain" hidden>
         ${current ? `
           <section class="hero">
@@ -61,7 +63,7 @@ function draw() {
             <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
             <article><b>⌫ Remove workspace</b><p>Delete this account label and its local browser profile. Close its account window first.</p><button id="forget">Remove workspace →</button></article>
             <article><b>⇧ WireGuard profiles</b><p>${vpnProfiles.length} profile(s) saved encrypted in the OS-backed vault. VPN connection is not enabled yet.</p>
-              <div class="profile-list">${vpnProfiles.map((profile) => `<div class="profile-row"><span>${esc(profile.name)}<small>${esc(profile.endpointHost)}:${profile.endpointPort}</small></span><button data-wg-delete="${esc(profile.id)}">Delete</button></div>`).join("") || "<small>No imported profiles yet.</small>"}</div>
+              <div class="profile-list">${vpnProfiles.map((profile) => `<div class="profile-row"><span>${esc(profile.name)}<small>${esc(profile.endpointHost)}:${profile.endpointPort}</small></span><button data-wg-connect="${esc(profile.id)}">${routeStatus.profileId === profile.id && routeStatus.phase === "connected" ? "Connected" : "Connect"}</button><button data-wg-delete="${esc(profile.id)}">Delete</button></div>`).join("") || "<small>No imported profiles yet.</small>"}</div>
               <button id="import-wg">Import encrypted .conf →</button></article>
           </section>` : "<p>Select or add a workspace.</p>"}
         <footer class="disclaimer">Independent implementation · Credentials are not stored by the workspace shell</footer>
@@ -121,6 +123,33 @@ function bind(current?: Account) {
     const account = value.accounts.find((item) => item.id === value.selected);
     if (account) account.pinned = !account.pinned;
   }));
+  root.querySelector("#disconnect")?.addEventListener("click", async () => {
+    if (!isDesktop) return;
+    routeStatus = { ...routeStatus, phase: "connecting", error: null };
+    draw();
+    try {
+      routeStatus = await invoke<RouteStatus>("disconnect_wireguard");
+      draw();
+    } catch (error) {
+      await refreshRouteStatus();
+      alert(`Could not disconnect VPN: ${String(error)}`);
+    }
+  });
+  root.querySelectorAll<HTMLElement>("[data-wg-connect]").forEach((element) =>
+    element.addEventListener("click", async () => {
+      const id = element.dataset.wgConnect;
+      if (!id || !isDesktop) return;
+      routeStatus = { phase: "connecting", profileId: id, directIp: null, exitIp: null, error: null };
+      draw();
+      try {
+        routeStatus = await invoke<RouteStatus>("connect_wireguard_profile", { profileId: id });
+        draw();
+      } catch (error) {
+        await refreshRouteStatus();
+        alert(`VPN connection failed. Traffic remains blocked until you choose Return to direct.\\n${String(error)}`);
+      }
+    }),
+  );
   root.querySelector("#import-wg")?.addEventListener("click", () => {
     if (!isDesktop) {
       alert("Encrypted WireGuard profile import is available in the native desktop build.");
@@ -207,6 +236,16 @@ function add() {
   });
 }
 
+async function refreshRouteStatus() {
+  if (!isDesktop) return;
+  try {
+    routeStatus = await invoke<RouteStatus>("get_route_status");
+    draw();
+  } catch (error) {
+    console.warn("Could not read VPN route status", error);
+  }
+}
+
 async function refreshVpnProfiles() {
   if (!isDesktop) return;
   try {
@@ -219,3 +258,4 @@ async function refreshVpnProfiles() {
 
 draw();
 void refreshVpnProfiles();
+void refreshRouteStatus();
