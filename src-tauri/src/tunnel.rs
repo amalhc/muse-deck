@@ -313,9 +313,9 @@ fn write_private_config(path: &std::path::Path, config: &str) -> Result<(), Stri
 
 pub fn probe_public_ip(proxy_url: Option<&str>) -> Result<String, String> {
     let mut builder = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(8))
-        .timeout_read(Duration::from_secs(8))
-        .timeout_write(Duration::from_secs(8));
+        .timeout_connect(Duration::from_secs(4))
+        .timeout_read(Duration::from_secs(4))
+        .timeout_write(Duration::from_secs(4));
     if let Some(proxy_url) = proxy_url {
         let proxy = ureq::Proxy::new(proxy_url)
             .map_err(|e| format!("Invalid local HTTP proxy proxy configuration: {e}"))?;
