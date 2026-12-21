@@ -72,7 +72,10 @@ fn connect_wireguard_profile(
     let result = (|| {
         let config = vault::load_profile_config(&app, &profile_id)?;
         let direct_ip = probe_public_ip(None)?;
-        let tunnel = Tunnel::start(&app, &config)?;
+        let mut tunnel = Tunnel::start(&app, &config)?;
+        if !tunnel.is_running()? {
+            return Err("WireGuard sidecar stopped during startup.".into());
+        }
         let exit_ip = probe_public_ip(Some(&tunnel.proxy_url()))?;
         if direct_ip == exit_ip {
             return Err("VPN exit IP matches the direct connection; refusing to mark the tunnel connected.".to_string());
@@ -81,10 +84,7 @@ fn connect_wireguard_profile(
     })();
 
     match result {
-        Ok((mut tunnel, direct_ip, exit_ip)) => {
-            if !tunnel.is_running()? {
-                return Err("WireGuard sidecar stopped before route activation.".into());
-            }
+        Ok((tunnel, direct_ip, exit_ip)) => {
             let port = tunnel.socks_port();
             *state.tunnel.lock().unwrap_or_else(|e| e.into_inner()) = Some(tunnel);
             state.forwarder.set_mode(Upstream::Socks5 {
