@@ -2,6 +2,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use uuid::Uuid;
 
 use crate::forwarder::{Forwarder, Upstream};
+use crate::vault;
 use crate::tunnel::{probe_public_ip, Tunnel};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
