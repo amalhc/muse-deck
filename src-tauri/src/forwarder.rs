@@ -1,5 +1,5 @@
-//! Fixed local SOCKS5 proxy for account WebViews.
-//! Switching the upstream aborts live sockets; a blocked route never falls back to direct.
+//! Fixed local HTTP proxy for account WebViews.
+//! Route changes abort active sockets; blocked mode never falls back to direct.
 use std::{
     collections::HashMap,
     io::{self, Read, Write},
@@ -11,6 +11,7 @@ use std::{
     thread,
     time::Duration,
 };
+use url::Url;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Upstream {
@@ -32,15 +33,11 @@ pub struct Forwarder {
 
 impl Forwarder {
     pub fn start() -> Result<Arc<Self>, String> {
-        Self::start_with_mode(Upstream::Direct)
-    }
-
-    pub fn start_with_mode(mode: Upstream) -> Result<Arc<Self>, String> {
         let listener = TcpListener::bind("127.0.0.1:0")
             .map_err(|e| format!("Cannot start local route proxy: {e}"))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let inner = Arc::new(Inner {
-            mode: Mutex::new((mode, 0)),
+            mode: Mutex::new((Upstream::Direct, 0)),
             active: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
         });
@@ -67,7 +64,7 @@ impl Forwarder {
     }
 
     pub fn proxy_url(&self) -> String {
-        format!("socks5://127.0.0.1:{}", self.port)
+        format!("http://127.0.0.1:{}", self.port)
     }
 
     pub fn set_mode(&self, mode: Upstream) {
@@ -90,26 +87,36 @@ impl Forwarder {
     }
 }
 
+struct HttpRequest {
+    host: String,
+    port: u16,
+    connect: bool,
+    forwarded_headers: Vec<u8>,
+}
+
 fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
-    let timeout = Some(Duration::from_secs(15));
+    let timeout = Some(Duration::from_secs(20));
     let _ = client.set_read_timeout(timeout);
     let _ = client.set_write_timeout(timeout);
 
-    let request = match socks5_handshake_and_read_request(&mut client) {
+    let request = match read_http_request(&mut client) {
         Ok(request) => request,
-        Err(_) => return,
+        Err(_) => {
+            let _ = write_http_error(&mut client, 400, "Bad Request");
+            return;
+        }
     };
 
     let (mode, generation) = Forwarder::snapshot(&inner);
     let mut upstream = match mode {
         Upstream::Blocked => {
-            let _ = reply(&mut client, 0x02);
+            let _ = write_http_error(&mut client, 503, "Route Blocked");
             return;
         }
         Upstream::Direct => match connect_direct(&request.host, request.port) {
             Ok(stream) => stream,
             Err(_) => {
-                let _ = reply(&mut client, 0x05);
+                let _ = write_http_error(&mut client, 502, "Bad Gateway");
                 return;
             }
         },
@@ -117,7 +124,7 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
             match connect_upstream_http(&host, port, &request.host, request.port) {
                 Ok(stream) => stream,
                 Err(_) => {
-                    let _ = reply(&mut client, 0x04);
+                    let _ = write_http_error(&mut client, 502, "VPN Upstream Unavailable");
                     return;
                 }
             }
@@ -126,12 +133,18 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
 
     let (current_mode, current_generation) = Forwarder::snapshot(&inner);
     if current_generation != generation || current_mode != mode {
-        let _ = reply(&mut client, 0x02);
+        let _ = write_http_error(&mut client, 503, "Route Changed");
         let _ = upstream.shutdown(Shutdown::Both);
         return;
     }
 
-    if reply(&mut client, 0x00).is_err() {
+    if request.connect {
+        if client.write_all(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: Muse-Deck\r\n\r\n").is_err() {
+            let _ = upstream.shutdown(Shutdown::Both);
+            return;
+        }
+    } else if upstream.write_all(&request.forwarded_headers).is_err() {
+        let _ = write_http_error(&mut client, 502, "Bad Gateway");
         let _ = upstream.shutdown(Shutdown::Both);
         return;
     }
@@ -148,7 +161,6 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
         active.insert(id, tracked);
     }
 
-    // Re-check after registration to close the race with set_mode().
     let (current_mode, current_generation) = Forwarder::snapshot(&inner);
     if current_generation != generation || current_mode != mode {
         unregister(&inner, id);
@@ -183,76 +195,106 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
     unregister(&inner, id);
 }
 
-fn unregister(inner: &Inner, id: u64) {
-    inner.active.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-}
-
-struct SocksRequest {
-    host: String,
-    port: u16,
-    raw: Vec<u8>,
-}
-
-fn socks5_handshake_and_read_request(stream: &mut TcpStream) -> io::Result<SocksRequest> {
-    let mut greeting = [0u8; 2];
-    stream.read_exact(&mut greeting)?;
-    if greeting[0] != 5 || greeting[1] == 0 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid SOCKS5 greeting"));
+fn read_http_request(stream: &mut TcpStream) -> io::Result<HttpRequest> {
+    let mut header = Vec::with_capacity(1024);
+    while header.len() < 16 * 1024 {
+        let mut byte = [0u8; 1];
+        stream.read_exact(&mut byte)?;
+        header.push(byte[0]);
+        if header.ends_with(b"\r\n\r\n") {
+            break;
+        }
     }
-    let mut methods = vec![0u8; greeting[1] as usize];
-    stream.read_exact(&mut methods)?;
-    if !methods.contains(&0) {
-        stream.write_all(&[5, 0xff])?;
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "SOCKS5 auth required"));
+    if !header.ends_with(b"\r\n\r\n") {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "HTTP proxy headers too large"));
     }
-    stream.write_all(&[5, 0])?;
+    let text = std::str::from_utf8(&header)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "HTTP proxy headers are not UTF-8"))?;
+    let mut lines = text.split("\r\n");
+    let request_line = lines.next().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing request line"))?;
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing HTTP method"))?;
+    let target = parts.next().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing HTTP target"))?;
+    let version = parts.next().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing HTTP version"))?;
+    if parts.next().is_some() || !version.starts_with("HTTP/1.") {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid HTTP request line"));
+    }
 
-    let mut head = [0u8; 4];
-    stream.read_exact(&mut head)?;
-    if head[0] != 5 || head[1] != 1 || head[2] != 0 {
-        let _ = reply(stream, 0x07);
-        return Err(io::Error::new(io::ErrorKind::Unsupported, "SOCKS5 command unsupported"));
-    }
-    let mut raw = head.to_vec();
-    let host = match head[3] {
-        1 => {
-            let mut bytes = [0u8; 4];
-            stream.read_exact(&mut bytes)?;
-            raw.extend_from_slice(&bytes);
-            std::net::Ipv4Addr::from(bytes).to_string()
+    let connect = method.eq_ignore_ascii_case("CONNECT");
+    let (host, port, origin_target) = if connect {
+        let (host, port) = parse_authority(target)?;
+        (host, port, String::new())
+    } else {
+        let url = Url::parse(target)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "proxy request must use an absolute HTTP URL"))?;
+        if url.scheme() != "http" || url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "only absolute HTTP URLs are supported without CONNECT"));
         }
-        3 => {
-            let mut len = [0u8; 1];
-            stream.read_exact(&mut len)?;
-            raw.push(len[0]);
-            let mut bytes = vec![0u8; len[0] as usize];
-            stream.read_exact(&mut bytes)?;
-            raw.extend_from_slice(&bytes);
-            String::from_utf8(bytes).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid domain"))?
+        let host = url.host_str().unwrap().to_string();
+        let port = url.port().unwrap_or(80);
+        let mut path = if url.path().is_empty() { "/".to_string() } else { url.path().to_string() };
+        if let Some(query) = url.query() {
+            path.push('?');
+            path.push_str(query);
         }
-        4 => {
-            let mut bytes = [0u8; 16];
-            stream.read_exact(&mut bytes)?;
-            raw.extend_from_slice(&bytes);
-            std::net::Ipv6Addr::from(bytes).to_string()
-        }
-        _ => {
-            let _ = reply(stream, 0x08);
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid address type"));
-        }
+        (host, port, path)
     };
-    let mut port = [0u8; 2];
-    stream.read_exact(&mut port)?;
-    raw.extend_from_slice(&port);
-    Ok(SocksRequest {
+
+    let mut forwarded = Vec::new();
+    if !connect {
+        forwarded.extend_from_slice(format!("{method} {origin_target} {version}\r\n").as_bytes());
+        for line in lines {
+            if line.is_empty() {
+                break;
+            }
+            let lower = line.to_ascii_lowercase();
+            if lower.starts_with("proxy-connection:") || lower.starts_with("proxy-authorization:") {
+                continue;
+            }
+            forwarded.extend_from_slice(line.as_bytes());
+            forwarded.extend_from_slice(b"\r\n");
+        }
+        forwarded.extend_from_slice(b"Connection: close\r\n\r\n");
+    }
+
+    Ok(HttpRequest {
         host,
-        port: u16::from_be_bytes(port),
-        raw,
+        port,
+        connect,
+        forwarded_headers: forwarded,
     })
 }
 
-fn reply(stream: &mut TcpStream, status: u8) -> io::Result<()> {
-    stream.write_all(&[5, status, 0, 1, 0, 0, 0, 0, 0, 0])
+fn parse_authority(value: &str) -> io::Result<(String, u16)> {
+    if let Some(rest) = value.strip_prefix('[') {
+        let end = rest.find(']').ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid IPv6 authority"))?;
+        let host = &rest[..end];
+        if host.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid IPv6 address"));
+        }
+        let port = rest[end + 1..].strip_prefix(':')
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing port"))?;
+        let port = port.parse::<u16>().map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid port"))?;
+        return Ok((host.to_string(), port));
+    }
+    let (host, port) = value.rsplit_once(':')
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "authority must include port"))?;
+    if host.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "empty host"));
+    }
+    let port = port.parse::<u16>().map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid port"))?;
+    Ok((host.to_string(), port))
+}
+
+fn write_http_error(stream: &mut TcpStream, code: u16, reason: &str) -> io::Result<()> {
+    write!(
+        stream,
+        "HTTP/1.1 {code} {reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+    )
+}
+
+fn unregister(inner: &Inner, id: u64) {
+    inner.active.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
 }
 
 fn connect_direct(host: &str, port: u16) -> io::Result<TcpStream> {
@@ -286,7 +328,6 @@ fn connect_upstream_http(host: &str, port: u16, target_host: &str, target_port: 
     )?;
     stream.flush()?;
 
-    // Read only the response headers so application bytes cannot be consumed accidentally.
     let mut headers = Vec::with_capacity(256);
     while headers.len() < 8192 {
         let mut byte = [0u8; 1];
