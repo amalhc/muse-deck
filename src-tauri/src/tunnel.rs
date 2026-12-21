@@ -1,5 +1,6 @@
 //! WireGuard userspace tunnel process management using the pinned wireproxy sidecar.
 use crate::wgconf::parse_wireguard_config;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -11,11 +12,14 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 pub struct Tunnel {
     child: Child,
     http_port: u16,
     config_path: PathBuf,
+    http_username: Zeroizing<String>,
+    http_password: Zeroizing<String>,
 }
 
 impl Tunnel {
@@ -39,6 +43,8 @@ impl Tunnel {
 
         let private_key = parsed.private_key_for_process();
         let preshared_key = parsed.preshared_key_for_process();
+        let http_username = Zeroizing::new(random_token()?);
+        let http_password = Zeroizing::new(random_token()?);
         let config_text = parsed.to_wireproxy_config(http_port);
         let config_path = runtime_dir.join(format!("wireproxy-{}.conf", Uuid::new_v4()));
         write_private_config(&config_path, &config_text)?;
@@ -53,6 +59,8 @@ impl Tunnel {
             .arg("-i")
             .arg(&info_addr)
             .env("MUSE_DECK_WG_PRIVATE_KEY", private_key.as_str())
+            .env("MUSE_DECK_PROXY_USER", http_username.as_str())
+            .env("MUSE_DECK_PROXY_PASS", http_password.as_str())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -82,11 +90,22 @@ impl Tunnel {
             child,
             http_port,
             config_path,
+            http_username,
+            http_password,
         })
     }
 
-    pub fn proxy_url(&self) -> String {
-        format!("http://127.0.0.1:{}", self.http_port)
+    pub fn proxy_url(&self) -> Zeroizing<String> {
+        Zeroizing::new(format!(
+            "http://{}:{}@127.0.0.1:{}",
+            self.http_username,
+            self.http_password,
+            self.http_port
+        ))
+    }
+
+    pub fn http_credentials(&self) -> (String, String) {
+        (self.http_username.to_string(), self.http_password.to_string())
     }
 
     pub fn http_port(&self) -> u16 {
@@ -113,6 +132,12 @@ impl Drop for Tunnel {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+fn random_token() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| format!("Secure random generator unavailable: {e}"))?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
 fn reserve_loopback_port() -> Result<u16, String> {
