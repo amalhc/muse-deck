@@ -62,7 +62,7 @@ function draw() {
             <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
             <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
             <article><b>⌫ Remove workspace</b><p>Delete this account label and its local browser profile. Close its account window first.</p><button id="forget">Remove workspace →</button></article>
-            <article><b>⇧ WireGuard profiles</b><p>${vpnProfiles.length} profile(s) saved encrypted in the OS-backed vault. VPN connection is not enabled yet.</p>
+            <article><b>⇧ WireGuard profiles</b><p>${vpnProfiles.length} profile(s) saved encrypted in the OS-backed vault. Connect verifies the exit IP before routing account windows; other device apps are not routed.</p>
               <div class="profile-list">${vpnProfiles.map((profile) => `<div class="profile-row"><span>${esc(profile.name)}<small>${esc(profile.endpointHost)}:${profile.endpointPort}</small></span><button data-wg-connect="${esc(profile.id)}">${routeStatus.profileId === profile.id && routeStatus.phase === "connected" ? "Connected" : "Connect"}</button><button data-wg-delete="${esc(profile.id)}">Delete</button></div>`).join("") || "<small>No imported profiles yet.</small>"}</div>
               <button id="import-wg">Import encrypted .conf →</button></article>
           </section>` : "<p>Select or add a workspace.</p>"}
@@ -171,7 +171,7 @@ function bind(current?: Account) {
         configText,
       });
       await refreshVpnProfiles();
-      alert(`Saved "${saved.name}" encrypted in the OS credential-backed vault.\\nEndpoint: ${saved.endpointHost}:${saved.endpointPort}\\nFull tunnel: ${saved.fullTunnel ? "yes" : "no"}\\n\\nVPN is not connected in this build yet.`);
+      alert(`Saved "${saved.name}" encrypted in the OS credential-backed vault.\\nEndpoint: ${saved.endpointHost}:${saved.endpointPort}\\nFull tunnel: ${saved.fullTunnel ? "yes" : "no"}\\n\\nYou can connect this saved profile from the list.`);
     } catch (error) {
       alert(`Profile import failed: ${String(error)}`);
     } finally {
@@ -219,6 +219,10 @@ function bind(current?: Account) {
     }
     try {
       await invoke("open_account_workspace", { accountId: current.id, accountName: current.name });
+      mutate((value) => {
+        const account = value.accounts.find((item) => item.id === current.id);
+        if (account) account.status = "active";
+      });
     } catch (error) {
       alert(`Could not open isolated account window: ${String(error)}`);
     }
@@ -233,7 +237,7 @@ function add() {
     value.accounts.push({
       id,
       name: name.trim().slice(0, 40),
-      status: "active",
+      status: "sleeping",
       pinned: false,
       createdAt: Date.now(),
     });
