@@ -10,6 +10,9 @@
 
 Tauri's profile identifier isolates cookies, local storage, IndexedDB, and cache. Windows requires WebView2 Runtime 101+; macOS profile identifiers require macOS 14+. Linux does not support profile_identifier and uses data_directory instead. See the official Tauri WebView API documentation.
 
+- **WireGuard importer:** a strict parser accepts one [Interface] and one [Peer], validates 32-byte base64 keys, CIDRs, endpoint, DNS, MTU, and keepalive, and rejects script/routing directives such as PostUp, Table, and SaveConfig. Only a key-free summary reaches the UI.
+- **Encrypted vault:** raw configuration text is encrypted with AES-256-GCM using a fresh random nonce. The 256-bit master key is stored in Windows Credential Manager, macOS Keychain, or Linux Secret Service through the OS keyring. If the credential store is unavailable, import fails; there is no plaintext fallback. Encrypted profile files use restrictive Unix permissions. A missing key is never silently regenerated when saved profiles already exist.
+
 ## Platform limits
 
 - Windows: persistent profile isolation uses WebView2 profiles.
