@@ -21,27 +21,6 @@ struct AppState {
     operation: Arc<Mutex<()>>,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WireGuardProfileView {
-    id: String,
-    name: String,
-    created_at: u64,
-    #[serde(flatten)]
-    summary: WireGuardSummary,
-}
-
-impl From<vault::StoredProfile> for WireGuardProfileView {
-    fn from(profile: vault::StoredProfile) -> Self {
-        Self {
-            id: profile.id,
-            name: profile.name,
-            created_at: profile.created_at,
-            summary: profile.summary,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RouteStatus {
@@ -310,14 +289,14 @@ fn save_wireguard_profile(
     app: tauri::AppHandle,
     profile_name: String,
     config_text: String,
- ) -> Result<WireGuardProfileView, String> {
+ ) -> Result<vault::StoredProfile, String> {
     let secret_text = Zeroizing::new(config_text);
-    vault::save_profile(&app, &profile_name, secret_text.as_str()).map(Into::into)
+    vault::save_profile(&app, &profile_name, secret_text.as_str())
 }
 
 #[tauri::command]
-fn list_wireguard_profiles(app: tauri::AppHandle) -> Result<Vec<WireGuardProfileView>, String> {
-    Ok(vault::list_profiles(&app)?.into_iter().map(Into::into).collect())
+fn list_wireguard_profiles(app: tauri::AppHandle) -> Result<Vec<vault::StoredProfile>, String> {
+    vault::list_profiles(&app)
 }
 
 #[tauri::command]
