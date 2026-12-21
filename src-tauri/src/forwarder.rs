@@ -358,3 +358,31 @@ fn connect_upstream_http(host: &str, port: u16, target_host: &str, target_port: 
     stream.set_write_timeout(None)?;
     Ok(stream)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    #[test]
+    fn blocked_route_rejects_connect_requests() {
+        let proxy = Forwarder::start().unwrap();
+        proxy.set_mode(Upstream::Blocked);
+        let mut client = TcpStream::connect(("127.0.0.1", proxy.port())).unwrap();
+        client
+            .write_all(b"CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com:443\\r\\n\\r\\n")
+            .unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 503 Route Blocked"));
+    }
+
+    #[test]
+    fn parses_ipv4_and_ipv6_connect_authorities() {
+        assert_eq!(parse_authority("example.com:443").unwrap(), ("example.com".into(), 443));
+        assert_eq!(parse_authority("[2001:db8::1]:8443").unwrap(), ("2001:db8::1".into(), 8443));
+        assert!(parse_authority("example.com").is_err());
+        assert!(parse_authority("[not-ipv6]:443").is_err());
+    }
+}
