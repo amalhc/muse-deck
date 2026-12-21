@@ -117,3 +117,29 @@ this refactor before the Android project scaffold and Android-specific build job
 - The job runs `tauri android init --ci`, then builds a debug APK for the arm64 ABI and uploads it as `muse-deck-android-preview`.
 - The generated Android project currently exists only in the CI runner. Once the job passes, its generated native project should be reviewed and committed before adding Kotlin VPN or Keystore implementation.
 - The artifact must be labeled preview-only. It has no Android VPN service, no TUN data plane, and no Android Keystore vault integration.
+
+## Native engine decision (2026-12-22)
+
+The generated Android scaffold has been inspected from CI artifact `muse-deck-android-source-preview`:
+
+- Package/namespace: `app.amalhc.musedeck`.
+- Generated launcher is a minimal `TauriActivity`; it does not implement VPN lifecycle.
+- The generated manifest currently declares Internet access and a FileProvider only. It does not declare a VPN service.
+- The generated app module targets Java 8 bytecode and has no WireGuard tunnel dependency by default.
+
+The Android data plane will use the official embeddable WireGuard Android tunnel library
+(`com.wireguard.android:tunnel:1.0.20260102`) rather than porting the desktop `wireproxy`
+process. Its `GoBackend` owns the Android `VpnService`, creates the TUN interface, and
+hands its descriptor to the userspace WireGuard engine. The library's manifest contributes
+the protected VPN service; Muse Deck must not create a competing service implementation.
+See the [official embedding instructions](https://github.com/WireGuard/wireguard-android#embedding).
+
+CI now runs `scripts/prepare-android-project.mjs` after Tauri generates the Android project.
+That step pins the library version and enables Java 17 plus core-library desugaring as
+required by the upstream embedding guidance. The generated project is archived after this
+preparation and before the APK build so the effective Gradle configuration can be reviewed.
+
+This is a dependency/toolchain integration milestone only. The app does not yet instantiate
+`GoBackend`, translate stored profiles into the library's config model, request VPN consent,
+or report tunnel state. Do not expose a Connect control or claim Android VPN support until
+those paths and the fail-closed tests are implemented.
