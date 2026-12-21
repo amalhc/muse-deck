@@ -1,0 +1,187 @@
+//! WireGuard userspace tunnel process management using the pinned wireproxy sidecar.
+use crate::wgconf::parse_wireguard_config;
+use std::{
+    fs::{self, OpenOptions},
+    io::Write,
+    net::{IpAddr, TcpListener, TcpStream},
+    path::PathBuf,
+    process::{Child, Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Manager};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+pub struct Tunnel {
+    child: Child,
+    socks_port: u16,
+    config_path: PathBuf,
+}
+
+impl Tunnel {
+    pub fn start<R: tauri::Runtime>(app: &AppHandle<R>, config_text: &str) -> Result<Self, String> {
+        let parsed = parse_wireguard_config(config_text)?;
+        let summary = parsed.summary();
+        if !summary.full_tunnel {
+            return Err("This VPN profile does not include a default route (0.0.0.0/0 or ::/0); refusing to route account traffic through a partial tunnel.".into());
+        }
+
+        let socks_port = reserve_loopback_port()?;
+        let health_port = reserve_loopback_port()?;
+        let runtime_dir = app.path().app_data_dir()
+            .map_err(|e| format!("Cannot locate application data directory: {e}"))?
+            .join("tunnel-runtime");
+        fs::create_dir_all(&runtime_dir).map_err(|e| format!("Cannot create tunnel runtime directory: {e}"))?;
+        set_private_dir(&runtime_dir)?;
+
+        let config_text = parsed.to_wireproxy_config(socks_port);
+        let config_path = runtime_dir.join(format!("wireproxy-{}.conf", Uuid::new_v4()));
+        write_private_config(&config_path, &config_text)?;
+
+        let binary = app.path().resolve_external_bin("wireproxy")
+            .map_err(|e| format!("Bundled wireproxy binary is unavailable. Run npm run fetch:wireproxy before building: {e}"))?;
+        let info_addr = format!("127.0.0.1:{health_port}");
+        let mut child = match Command::new(binary)
+            .arg("-c")
+            .arg(&config_path)
+            .arg("-i")
+            .arg(&info_addr)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(error) => {
+                let _ = fs::remove_file(&config_path);
+                return Err(format!("Could not start WireGuard tunnel sidecar: {error}"));
+            }
+        };
+
+        if let Err(error) = wait_for_socks_listener(&mut child, socks_port, Duration::from_secs(20)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_file(&config_path);
+            return Err(error);
+        }
+
+        Ok(Self {
+            child,
+            socks_port,
+            config_path,
+        })
+    }
+
+    pub fn proxy_url(&self) -> String {
+        format!("socks5://127.0.0.1:{}", self.socks_port)
+    }
+
+    pub fn socks_port(&self) -> u16 {
+        self.socks_port
+    }
+
+    pub fn is_running(&mut self) -> Result<bool, String> {
+        match self.child.try_wait().map_err(|e| format!("Cannot inspect WireGuard process: {e}"))? {
+            Some(_) => Ok(false),
+            None => Ok(true),
+        }
+    }
+
+    pub fn stop(&mut self) {
+        if self.child.try_wait().ok().flatten().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+        let _ = fs::remove_file(&self.config_path);
+    }
+}
+
+impl Drop for Tunnel {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn reserve_loopback_port() -> Result<u16, String> {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Cannot reserve a local tunnel port: {e}"))?;
+    listener.local_addr().map(|addr| addr.port()).map_err(|e| e.to_string())
+}
+
+fn wait_for_socks_listener(child: &mut Child, port: u16, timeout: Duration) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| format!("Cannot inspect WireGuard process: {e}"))? {
+            return Err(format!("WireGuard sidecar exited during startup (status {status})."));
+        }
+        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err("WireGuard SOCKS5 endpoint did not start within 20 seconds.".into());
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+#[cfg(unix)]
+fn set_private_dir(path: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+        .map_err(|e| format!("Cannot secure tunnel runtime directory: {e}"))
+}
+
+#[cfg(not(unix))]
+fn set_private_dir(_path: &std::path::Path) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(unix)]
+fn write_private_config(path: &std::path::Path, config: &str) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|e| format!("Cannot create protected tunnel config: {e}"))?;
+    file.write_all(config.as_bytes()).and_then(|_| file.sync_all())
+        .map_err(|e| format!("Cannot write protected tunnel config: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn write_private_config(path: &std::path::Path, config: &str) -> Result<(), String> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| format!("Cannot create protected tunnel config: {e}"))?;
+    file.write_all(config.as_bytes()).and_then(|_| file.sync_all())
+        .map_err(|e| format!("Cannot write protected tunnel config: {e}"))?;
+    Ok(())
+}
+
+pub fn probe_public_ip(proxy_url: Option<&str>) -> Result<String, String> {
+    let mut builder = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(8))
+        .timeout_read(Duration::from_secs(8))
+        .timeout_write(Duration::from_secs(8));
+    if let Some(proxy_url) = proxy_url {
+        let proxy = ureq::Proxy::new(proxy_url)
+            .map_err(|e| format!("Invalid local SOCKS5 proxy configuration: {e}"))?;
+        builder = builder.proxy(proxy);
+    }
+    let agent = builder.build();
+    for endpoint in ["https://api.ipify.org", "https://icanhazip.com"] {
+        if let Ok(response) = agent.get(endpoint).call() {
+            if let Ok(body) = response.into_string() {
+                if let Ok(address) = body.trim().parse::<IpAddr>() {
+                    return Ok(address.to_string());
+                }
+            }
+        }
+    }
+    Err("Could not verify the public exit IP.".into())
+}
