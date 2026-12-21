@@ -235,7 +235,7 @@ fn read_http_request(stream: &mut TcpStream) -> io::Result<HttpRequest> {
         if url.scheme() != "http" || url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, "only absolute HTTP URLs are supported without CONNECT"));
         }
-        let host = url.host_str().unwrap().to_string();
+        let host = url.host_str().unwrap().trim_start_matches('[').trim_end_matches(']').to_string();
         let port = url.port().unwrap_or(80);
         let mut path = if url.path().is_empty() { "/".to_string() } else { url.path().to_string() };
         if let Some(query) = url.query() {
