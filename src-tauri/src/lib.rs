@@ -100,10 +100,7 @@ fn connect_wireguard_profile_inner(
             return Err("WireGuard sidecar stopped during startup.".into());
         }
         let proxy_url = tunnel.proxy_url();
-        let exit_ip = probe_public_ip(Some(proxy_url.as_str()))?;
-        if direct_ip == exit_ip {
-            return Err("VPN exit IP matches the direct connection; refusing to mark the tunnel connected.".to_string());
-        }
+        let exit_ip = verify_tunnel_exit_ip(&mut tunnel, proxy_url.as_str(), &direct_ip)?;
         Ok((tunnel, direct_ip, exit_ip))
     })();
 
@@ -190,6 +187,25 @@ fn show_account_windows(app: &tauri::AppHandle) {
         if label.starts_with("account-") {
             let _ = window.show();
         }
+    }
+}
+
+fn verify_tunnel_exit_ip(tunnel: &mut Tunnel, proxy_url: &str, direct_ip: &str) -> Result<String, String> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut last_error = "VPN exit IP still matches the direct IP.".to_string();
+    loop {
+        if !tunnel.is_running()? {
+            return Err("WireGuard sidecar exited before the tunnel could be verified.".into());
+        }
+        match probe_public_ip(Some(proxy_url)) {
+            Ok(exit_ip) if exit_ip != direct_ip => return Ok(exit_ip),
+            Ok(_) => last_error = "VPN exit IP still matches the direct IP.".into(),
+            Err(error) => last_error = error,
+        }
+        if Instant::now() >= deadline {
+            return Err(format!("VPN tunnel could not be verified: {last_error}"));
+        }
+        thread::sleep(Duration::from_secs(1));
     }
 }
 
