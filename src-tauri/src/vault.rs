@@ -21,7 +21,8 @@ const KEYRING_SERVICE: &str = "app.amalhc.musedeck";
 const KEYRING_USER: &str = "wireguard-vault-master-key-v1";
 const MAGIC: &[u8; 8] = b"MUSEVPN1";
 const NONCE_LEN: usize = 12;
-static VAULT_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+static KEYRING_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+static INDEX_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,7 +126,7 @@ fn keyring_entry() -> Result<Entry, String> {
 }
 
 fn master_key() -> Result<Zeroizing<Vec<u8>>, String> {
-    let _guard = VAULT_LOCK.get_or_init(|| Mutex::new(())).lock()
+    let _guard = KEYRING_LOCK.get_or_init(|| Mutex::new(())).lock()
         .map_err(|_| "VPN vault lock is unavailable.".to_string())?;
     let entry = keyring_entry()?;
     match entry.get_secret() {
