@@ -120,6 +120,8 @@ impl Tunnel {
             .env("MUSE_DECK_WG_PRIVATE_KEY", private_key.as_str())
             .env("MUSE_DECK_PROXY_USER", http_username.as_str())
             .env("MUSE_DECK_PROXY_PASS", http_password.as_str())
+            .env("GOMEMLIMIT", "32MiB")
+            .env("GOGC", "50")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
