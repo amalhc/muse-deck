@@ -51,10 +51,23 @@ fn get_route_status(state: State<'_, AppState>) -> RouteStatus {
 }
 
 #[tauri::command]
-fn connect_wireguard_profile(
+async fn connect_wireguard_profile(
     app: tauri::AppHandle,
     profile_id: String,
     state: State<'_, AppState>,
+) -> Result<RouteStatus, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        connect_wireguard_profile_inner(app, profile_id, state)
+    })
+    .await
+    .map_err(|e| format!("VPN worker task failed: {e}"))?
+}
+
+fn connect_wireguard_profile_inner(
+    app: tauri::AppHandle,
+    profile_id: String,
+    state: AppState,
 ) -> Result<RouteStatus, String> {
     state.forwarder.set_mode(Upstream::Blocked);
     hide_account_windows(&app);
@@ -268,7 +281,7 @@ fn account_window_label(account_id: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn open_account_workspace(
+async fn open_account_workspace(
     app: tauri::AppHandle,
     account_id: String,
     account_name: String,
