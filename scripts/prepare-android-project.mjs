@@ -249,7 +249,7 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun status(invoke: Invoke) {
-        invoke.resolve(JSObject().put("phase", currentState.name.lowercase()))
+        invoke.resolve(JSObject().put("phase", currentState.name.lowercase()).put("profileId", currentProfileId))
     }
 }
 `;
