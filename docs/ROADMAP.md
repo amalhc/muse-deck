@@ -15,8 +15,7 @@
 
 - [ ] Windows/Linux CI on the current PR head and supported-platform build validation.
 - [ ] Windows/Linux runtime tests — Muse login, OAuth popup behavior, account profile persistence/isolation, keychain runtime behavior, and native window lifecycle.
-- [ ] Windows VPN tests — real WireGuard connection, active-route switching, DNS leak testing, sidecar crash recovery, and OS-specific proxy behavior.
-- [ ] Linux VPN implementation — implement a supported per-WebView proxy/routing path, then validate real WireGuard traffic, DNS leaks, route switching, and failure recovery before enabling Connect.
+- [ ] Desktop VPN tests — real WireGuard connection, active-route switching, DNS leak testing, sidecar crash recovery, and OS-specific proxy behavior.
 - [ ] Desktop security hardening — OS firewall/kill switch, packet-capture DNS leak harness, stale tunnel cleanup, and signed release artifacts.
 - [ ] Android generated-project compilation and merged-manifest verification on the current PR head.
 - [ ] Android physical-device validation — VPN consent, service lifecycle, process death/reboot recovery, network changes, peer handshake, traffic routing, DNS, IPv4/IPv6, and Keystore key invalidation/recovery.
@@ -26,4 +25,4 @@
 
 ## Release rule
 
-Windows and Linux are the intended desktop targets. Windows VPN routing is implemented but still needs runtime/security validation; Linux VPN connect is disabled pending a supported WebKitGTK routing implementation. Android remains preview-only until its native VPN and account-isolation requirements pass on physical devices. macOS is not a release target. A source change, a generated-project assertion, or a successful debug APK build is not a verified release. Mark a milestone production-ready only after supported-platform builds and behavior tests pass.
+Windows and Linux are the intended desktop targets; Android remains preview-only until its native VPN and account-isolation requirements pass on physical devices. macOS is not a release target. A source change, a generated-project assertion, or a successful debug APK build is not a verified release. Mark a milestone production-ready only after supported-platform builds and behavior tests pass.
