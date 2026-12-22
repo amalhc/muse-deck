@@ -10,7 +10,9 @@ type RouteStatus = { generation: number; phase: string; profileId: string | null
 let vpnProfiles: WireGuardProfile[] = [];
 let routeStatus: RouteStatus = { generation: 0, phase: "direct", profileId: null, directIp: null, exitIp: null, error: null };
 const root = document.querySelector<HTMLDivElement>("#app")!;
-const isDesktop = "__TAURI_INTERNALS__" in window;
+const isTauri = "__TAURI_INTERNALS__" in window;
+const isAndroid = isTauri && /Android/i.test(navigator.userAgent);
+const isDesktop = isTauri && !isAndroid;
 
 const esc = (value: string) =>
   value.replace(/[&<>"']/g, (char) =>
@@ -42,7 +44,7 @@ function draw() {
             <em>${account.pinned ? "◆" : ""}</em>
           </button>`,
         ).join("")}</div>
-        <footer>${isDesktop ? "NATIVE DESKTOP · v0.2" : "BROWSER PREVIEW · v0.2"}</footer>
+        <footer>${isDesktop ? "NATIVE DESKTOP · v0.2" : isAndroid ? "ANDROID · v0.2" : "BROWSER PREVIEW · v0.2"}</footer>
       </aside>
       <main>
         <header><div><small>YOUR WORKSPACE</small><h1>${current ? esc(current.name) : "Welcome"}</h1></div><span class="pill">PHASE 2</span></header>
@@ -124,11 +126,16 @@ function bind(current?: Account) {
     if (account) account.pinned = !account.pinned;
   }));
   root.querySelector("#disconnect")?.addEventListener("click", async () => {
-    if (!isDesktop) return;
+    if (!isTauri) return;
     routeStatus = { ...routeStatus, phase: "disconnecting", error: null };
     draw();
     try {
-      routeStatus = await invoke<RouteStatus>("disconnect_wireguard");
+      if (isAndroid) {
+        const result = await invoke<{ phase: string }>("plugin:wireguard|disconnect");
+        routeStatus = { generation: routeStatus.generation + 1, phase: result.phase, profileId: null, directIp: null, exitIp: null, error: null };
+      } else {
+        routeStatus = await invoke<RouteStatus>("disconnect_wireguard");
+      }
       draw();
     } catch (error) {
       await refreshRouteStatus();
@@ -151,8 +158,8 @@ function bind(current?: Account) {
     }),
   );
   root.querySelector("#import-wg")?.addEventListener("click", () => {
-    if (!isDesktop) {
-      alert("Encrypted WireGuard profile import is available in the native desktop build.");
+    if (!isTauri) {
+      alert("WireGuard import is available in the native app build.");
       return;
     }
     root.querySelector<HTMLInputElement>("#wg-config")?.click();
@@ -166,6 +173,15 @@ function bind(current?: Account) {
       const profileName = prompt("Name this VPN location", file.name.replace(/\\.conf$/i, ""));
       if (!profileName?.trim()) return;
       configText = await file.text();
+      if (isAndroid) {
+        const permission = await invoke<{ granted: boolean }>("plugin:wireguard|request_permission");
+        if (!permission.granted) throw new Error("VPN_PERMISSION_DENIED");
+        const connected = await invoke<{ phase: string }>("plugin:wireguard|connect", { config: configText });
+        routeStatus = { generation: routeStatus.generation + 1, phase: connected.phase, profileId: "android-session", directIp: null, exitIp: null, error: null };
+        draw();
+        alert("Connected. Android profile is held in memory and will not persist after the app closes.");
+        return;
+      }
       const saved = await invoke<WireGuardProfile>("save_wireguard_profile", {
         profileName: profileName.trim(),
         configText,
@@ -246,9 +262,14 @@ function add() {
 }
 
 async function refreshRouteStatus() {
-  if (!isDesktop) return;
+  if (!isTauri) return;
   try {
-    routeStatus = await invoke<RouteStatus>("get_route_status");
+    if (isAndroid) {
+      const status = await invoke<{ phase: string }>("plugin:wireguard|status");
+      routeStatus = { generation: routeStatus.generation, phase: status.phase, profileId: status.phase === "connected" ? "android-session" : null, directIp: null, exitIp: null, error: null };
+    } else {
+      routeStatus = await invoke<RouteStatus>("get_route_status");
+    }
     draw();
   } catch (error) {
     console.warn("Could not read VPN route status", error);
