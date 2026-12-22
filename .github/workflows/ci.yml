@@ -1,7 +1,8 @@
 name: CI
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Keep only the newest validation for a PR or branch; avoid queuing full stale matrices.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read

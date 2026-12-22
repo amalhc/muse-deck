@@ -105,9 +105,29 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     drop(file);
     set_file_permissions(&temp)?;
     #[cfg(windows)]
-    if path.exists() {
-        fs::remove_file(path).map_err(|e| format!("Cannot replace vault index: {e}"))?;
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+        };
+        let source: Vec<u16> = temp.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let destination: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        // Same-directory replacement avoids deleting the previous index before the new
+        // complete file is committed. A crash cannot leave the vault index missing.
+        let result = unsafe {
+            MoveFileExW(
+                source.as_ptr(),
+                destination.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+        if result == 0 {
+            let error = std::io::Error::last_os_error();
+            let _ = fs::remove_file(&temp);
+            return Err(format!("Cannot atomically commit vault file: {error}"));
+        }
     }
+    #[cfg(not(windows))]
     if let Err(error) = fs::rename(&temp, path) {
         let _ = fs::remove_file(&temp);
         return Err(format!("Cannot commit vault file: {error}"));
@@ -289,4 +309,24 @@ pub fn remove_profile<R: tauri::Runtime>(app: &AppHandle<R>, profile_id: &str) -
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_write_replaces_an_existing_vault_file() {
+        let directory = std::env::temp_dir().join(format!("muse-deck-vault-test-{}", Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("profiles.json");
+
+        write_atomic(&path, br#"{"profiles":[]}"#).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), br#"{"profiles":[]}"#);
+
+        write_atomic(&path, br#"{"profiles":[{"id":"updated"}]}"#).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), br#"{"profiles":[{"id":"updated"}]}"#);
+
+        fs::remove_dir_all(directory).unwrap();
+    }
 }

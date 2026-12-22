@@ -1,6 +1,6 @@
 // Keep the desktop process, proxy, credential store, and multi-window workspace
-// out of Android builds. Android gets a deliberately limited shell until native
-// credential storage, account isolation, and VpnService are implemented.
+// out of Android builds. Android uses its native Keystore-backed profile vault and
+// WireGuard VpnService plugin; isolated browser account sessions remain unimplemented.
 
 #[cfg(not(target_os = "android"))]
 mod wgconf;
