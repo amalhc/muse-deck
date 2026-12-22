@@ -13,7 +13,7 @@ An independent implementation inspired by the public project concept in [moccala
 - Tauri custom commands are enrolled in the ACL manifest and granted only to the trusted local shell capability. Account webviews receive no capability.
 - Hide/wake controls for native account windows.
 - Desktop WireGuard profile import and AES-256-GCM encrypted vault backed by the OS credential store.
-- Windows app-scoped routing through a pinned `wireproxy` sidecar, with exit-IP verification and blocked routing on failure. Linux can store encrypted profiles, but VPN connection is deliberately disabled because Wry/WebKitGTK does not apply the required per-WebView proxy configuration.
+- Desktop app-scoped routing through a pinned `wireproxy` sidecar, with exit-IP verification and blocked routing on failure.
 - Android preview scaffold: native WireGuard GoBackend plugin, VPN consent callback, encrypted profile vault using Android Keystore AES-GCM, and CI checks for the generated project and merged VPN service manifest.
 
 ## Platform and release status
@@ -22,7 +22,7 @@ An independent implementation inspired by the public project concept in [moccala
 
 Android's generated native plugin and debug APK are still an integration scaffold. CI compilation and manifest checks do not prove a working peer handshake, correct route/DNS behavior, process-death recovery, or leak prevention on a physical device. Android account-session isolation and production signing/release validation are also incomplete. Do not rely on the Android preview as a production VPN.
 
-The Windows WireGuard route is app-scoped: it routes Muse Deck account WebViews (and the shell), not all device traffic. Linux VPN connection is disabled until a supported per-WebView proxy or equivalent routing implementation is available. System-wide firewall/kill-switch enforcement and packet-level DNS leak testing are not implemented. The desktop HTTP CONNECT route is designed to keep target DNS resolution inside the WireGuard sidecar, but this requires platform-specific leak testing.
+The desktop WireGuard route is app-scoped: it routes Muse Deck account WebViews (and the shell on Windows), not all device traffic. System-wide firewall/kill-switch enforcement and packet-level DNS leak testing are not implemented. The desktop HTTP CONNECT route is designed to keep target DNS resolution inside the WireGuard sidecar, but this requires platform-specific leak testing.
 
 ## Development
 
@@ -44,7 +44,7 @@ npm run tauri -- build
 ## Security notes
 
 - Never commit passwords, session cookies, VPN configs, private keys, or tokens.
-- Desktop WireGuard profile files are encrypted at rest; the vault key is stored in Windows Credential Manager or Linux Secret Service. Linux profile storage works, but Linux VPN connection is disabled. There is no plaintext fallback.
+- Desktop WireGuard profile files are encrypted at rest; the vault key is stored in Windows Credential Manager or Linux Secret Service. There is no plaintext fallback.
 - Android preview profile material is encrypted with AES-GCM using a non-exportable Android Keystore key; physical-device recovery and lifecycle tests remain outstanding.
 - The shell stores only account labels and UI state in browser local storage. VPN profile metadata is stored separately; profile contents are encrypted in the native vault.
 - Muse login and cookies stay inside the platform's isolated desktop WebView profile.
