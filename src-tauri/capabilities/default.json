@@ -8,11 +8,12 @@
   "permissions": [
     "core:default",
     "allow-account-workspaces",
-    "wireguard:allow-connect-wireguard-profile",
-    "wireguard:allow-disconnect-wireguard",
-    "wireguard:allow-get-route-status",
-    "wireguard:allow-list-wireguard-profiles",
-    "wireguard:allow-save-wireguard-profile",
-    "wireguard:allow-remove-wireguard-profile"
+    "wireguard:default",
+    "allow-connect-wireguard-profile",
+    "allow-disconnect-wireguard",
+    "allow-get-route-status",
+    "allow-list-wireguard-profiles",
+    "allow-save-wireguard-profile",
+    "allow-remove-wireguard-profile"
   ]
 }
