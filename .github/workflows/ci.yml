@@ -1,7 +1,8 @@
 name: CI
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Isolate each commit so a stale runner cannot block the newest PR validation.
+  group: ci-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 permissions:
   contents: read
