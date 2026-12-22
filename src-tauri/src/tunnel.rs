@@ -164,17 +164,6 @@ impl Tunnel {
             }
         };
 
-        if let Err(error) = wait_for_http_listener(&mut child, http_port, Duration::from_secs(20)) {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = fs::remove_file(&config_path);
-            return Err(error);
-        }
-
-        // The sidecar has parsed the config once its local HTTP proxy listener is live.
-        // Remove the non-secret temporary config immediately after startup.
-        let _ = fs::remove_file(&config_path);
-
         #[cfg(windows)]
         let job = match assign_kill_on_close(&child) {
             Ok(job) => job,
@@ -185,6 +174,17 @@ impl Tunnel {
                 return Err(format!("Secure WireGuard process lifecycle could not be established: {error}"));
             }
         };
+
+        if let Err(error) = wait_for_http_listener(&mut child, http_port, Duration::from_secs(20)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_file(&config_path);
+            return Err(error);
+        }
+
+        // The sidecar has parsed the config once its local HTTP proxy listener is live.
+        // Remove the non-secret temporary config immediately after startup.
+        let _ = fs::remove_file(&config_path);
 
         Ok(Self {
             child,
