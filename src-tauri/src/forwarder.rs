@@ -504,34 +504,17 @@ mod extended_tests {
 
 
     #[test]
-    fn direct_route_forwards_http_requests_to_loopback_origin() {
-        let origin = TcpListener::bind("127.0.0.1:0").unwrap();
-        let origin_port = origin.local_addr().unwrap().port();
-        let origin_worker = thread::spawn(move || {
-            let (mut stream, _) = origin.accept().unwrap();
-            let mut headers = Vec::new();
-            while !headers.ends_with(b"\r\n\r\n") {
-                let mut byte = [0u8; 1];
-                stream.read_exact(&mut byte).unwrap();
-                headers.push(byte[0]);
-            }
-            assert!(String::from_utf8(headers).unwrap().starts_with("GET /hello HTTP/1.1"));
-            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").unwrap();
-        });
-
+    fn direct_route_rejects_loopback_origin_requests() {
         let proxy = Forwarder::start().unwrap();
         let mut client = TcpStream::connect(("127.0.0.1", proxy.port())).unwrap();
-        write!(client,
-            "GET http://127.0.0.1:{origin_port}/hello HTTP/1.1\r\nHost: 127.0.0.1:{origin_port}\r\n\r\n"
+        client.write_all(
+            b"GET http://127.0.0.1:9/hello HTTP/1.1\r\nHost: 127.0.0.1:9\r\n\r\n"
         ).unwrap();
         client.shutdown(Shutdown::Write).unwrap();
         let mut response = String::new();
         client.read_to_string(&mut response).unwrap();
-        assert!(response.starts_with("HTTP/1.1 200 OK"));
-        assert!(response.ends_with("ok"));
-        origin_worker.join().unwrap();
+        assert!(response.starts_with("HTTP/1.1 403 Loopback Access Denied"));
     }
-
     #[test]
     fn authenticates_http_connect_to_wireguard_sidecar() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
