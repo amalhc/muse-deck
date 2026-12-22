@@ -21,7 +21,7 @@ pub struct Tunnel {
     http_username: Zeroizing<String>,
     http_password: Zeroizing<String>,
     #[cfg(windows)]
-    job: Option<JobHandle>,
+    job: JobHandle,
 }
 
 #[cfg(windows)]
@@ -42,7 +42,7 @@ impl Drop for JobHandle {
 }
 
 #[cfg(windows)]
-fn assign_kill_on_close(child: &Child) -> Option<JobHandle> {
+fn assign_kill_on_close(child: &Child) -> Result<JobHandle, String> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
@@ -53,7 +53,7 @@ fn assign_kill_on_close(child: &Child) -> Option<JobHandle> {
     unsafe {
         let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
         if job.is_null() {
-            return None;
+            return Err(format!("Cannot create WireGuard process job: {}", std::io::Error::last_os_error()));
         }
         let handle = JobHandle(job);
         // SAFETY: the all-zero state is valid before setting the one limit flag.
@@ -66,13 +66,13 @@ fn assign_kill_on_close(child: &Child) -> Option<JobHandle> {
             &info as *const _ as *const std::ffi::c_void,
             std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
         ) == 0 {
-            return None;
+            return Err(format!("Cannot enable kill-on-close for WireGuard process: {}", std::io::Error::last_os_error()));
         }
         // SAFETY: child.as_raw_handle() is valid while the Child is alive; job is a valid job handle.
         if AssignProcessToJobObject(job, child.as_raw_handle() as _) == 0 {
-            return None;
+            return Err(format!("Cannot attach WireGuard sidecar to its process job: {}", std::io::Error::last_os_error()));
         }
-        Some(handle)
+        Ok(handle)
     }
 }
 
@@ -176,7 +176,15 @@ impl Tunnel {
         let _ = fs::remove_file(&config_path);
 
         #[cfg(windows)]
-        let job = assign_kill_on_close(&child);
+        let job = match assign_kill_on_close(&child) {
+            Ok(job) => job,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = fs::remove_file(&config_path);
+                return Err(format!("Secure WireGuard process lifecycle could not be established: {error}"));
+            }
+        };
 
         Ok(Self {
             child,
@@ -219,7 +227,7 @@ impl Tunnel {
             let _ = self.child.wait();
         }
         #[cfg(windows)]
-        drop(self.job.take());
+        let _ = &self.job; // The job handle closes with Tunnel and kills any remaining child process.
         let _ = fs::remove_file(&self.config_path);
     }
 }
