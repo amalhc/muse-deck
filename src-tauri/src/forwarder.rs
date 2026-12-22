@@ -296,8 +296,10 @@ fn is_loopback_host(host: &str) -> bool {
         || host.parse::<std::net::IpAddr>().map(|ip| ip.is_loopback()).unwrap_or(false)
 }
 
-fn route_allows_loopback(host: &str, mode: &Upstream) -> bool {
-    !is_loopback_host(host) || matches!(mode, Upstream::Direct)
+fn route_allows_loopback(host: &str, _mode: &Upstream) -> bool {
+    // Account WebViews must never reach host-local services through this proxy,
+    // even in Direct mode. The trusted shell uses Tauri IPC, not proxy loopback.
+    !is_loopback_host(host)
 }
 
 fn valid_host(host: &str) -> bool {
@@ -480,7 +482,8 @@ mod extended_tests {
         };
         assert!(!route_allows_loopback("localhost", &blocked));
         assert!(!route_allows_loopback("127.0.0.1", &tunneled));
-        assert!(route_allows_loopback("localhost", &Upstream::Direct));
+        assert!(!route_allows_loopback("localhost", &Upstream::Direct));
+        assert!(!route_allows_loopback("::1", &Upstream::Direct));
         assert!(route_allows_loopback("example.com", &blocked));
     }
 
