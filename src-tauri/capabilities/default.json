@@ -1,13 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "shell-capability",
-  "description": "Only the trusted local Muse Deck shell may manage account windows.",
+  "description": "Only the trusted local Muse Deck shell may manage account windows and WireGuard profiles.",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
     "allow-account-workspaces",
-    "wireguard:default"
+    "wireguard:allow-connect-wireguard-profile",
+    "wireguard:allow-disconnect-wireguard",
+    "wireguard:allow-get-route-status",
+    "wireguard:allow-list-wireguard-profiles",
+    "wireguard:allow-save-wireguard-profile",
+    "wireguard:allow-remove-wireguard-profile"
   ]
 }
