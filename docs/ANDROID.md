@@ -186,3 +186,40 @@ The native Tauri plugin and Android frontend now call this helper for save/load/
 The generated Tauri Android plugin now exposes native `saveProfile`, `listProfiles`, `deleteProfile`, and profile-ID-based `connect` commands. The plugin delegates profile encryption/decryption to `MuseProfileVault`; raw WireGuard configuration is not written to preferences. The Android UI imports a `.conf` into the encrypted vault, lists saved profile names, requests VPN consent before connecting a selected saved profile, and deletes profiles through the native plugin.
 
 The profile ID and display name are stored as app-private metadata; only the configuration payload is encrypted with the non-exportable Android Keystore AES-GCM key. A missing or invalidated key fails closed rather than falling back to plaintext. The latest CI run compiled the Android debug APK and passed merged-manifest checks for the official WireGuard VPN service and its protected binding. Physical-device VPN tests, process/service lifecycle checks, network changes, DNS/IPv4/IPv6 leak tests, and key invalidation/recovery review remain outstanding.
+
+## Android runtime recovery update (2026-12-22)
+
+The latest generated plugin revision persists the active profile ID separately from the encrypted
+profile payload in app-private runtime preferences. On plugin recreation, the ID is restored as
+a candidate only; the `status` command asks `GoBackend.getState` before reporting a connected
+state and clears the saved ID whenever the backend reports DOWN. Successful connect writes the
+active ID synchronously before resolving the command, and successful disconnect clears it.
+
+This change improves UI identity recovery after the Tauri plugin is recreated, but it is not
+proof that Android will keep a tunnel alive after process death. The backend's actual service
+state remains authoritative. If the service is DOWN, Muse Deck reports direct mode and discards
+the stale profile ID. If the service is UP but the saved ID is missing or stale, the UI must not
+infer which profile is active from configuration contents.
+
+### Required on-device validation before release
+
+Run these checks on at least one supported physical Android device and record the Android
+version, device model, test result, and logs with secrets removed:
+
+1. Import a valid profile, force-stop and relaunch the app, and confirm the profile remains listed.
+2. Connect, background the app, kill only the app process (not the VPN service), relaunch, and
+   confirm status is obtained from the backend rather than a cached connected flag.
+3. Reboot the device and verify the app does not claim connected unless the backend confirms UP.
+4. Revoke VPN consent in Android settings, relaunch, and verify a new connection requests consent.
+5. Disconnect from the app and from Android's VPN system UI; verify status and persisted profile
+   identity reconcile to DOWN.
+6. Change Wi-Fi to mobile data and back while connected; verify peer handshake and traffic recover.
+7. Test DNS, IPv4, and IPv6 routing from the device, including a profile with IPv6 disabled.
+8. Corrupt or invalidate the Keystore key in a test build; confirm profile decryption fails closed
+   and the UI gives a clear re-import/recovery path without exposing configuration text.
+9. Verify that no profile private key, full configuration, or decrypted secret appears in logs,
+   crash reports, or analytics.
+
+CI source checks and a successful debug APK build cannot substitute for these tests. Android
+remains preview-only until the checks above, account-session isolation, release signing, and
+security review are complete.
