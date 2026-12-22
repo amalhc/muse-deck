@@ -174,7 +174,7 @@ function bind(current?: Account) {
       if (!profileName?.trim()) return;
       configText = await file.text();
       if (isAndroid) {
-        const permission = await invoke<{ granted: boolean }>("plugin:wireguard|request_permission");
+        const permission = await invoke<{ granted: boolean }>("plugin:wireguard|requestPermission");
         if (!permission.granted) throw new Error("VPN_PERMISSION_DENIED");
         const connected = await invoke<{ phase: string }>("plugin:wireguard|connect", { config: configText });
         routeStatus = { generation: routeStatus.generation + 1, phase: connected.phase, profileId: "android-session", directIp: null, exitIp: null, error: null };
