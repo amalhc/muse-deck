@@ -73,13 +73,12 @@ fn connect_wireguard_profile_inner(
     // Refuse to claim VPN routing there until a supported Linux transport exists.
     #[cfg(target_os = "linux")]
     {
-        let _ = (app, profile_id, state);
+        let _ = (&app, &profile_id, &state);
         return Err(
             "Per-account VPN routing is not supported on Linux yet. Profiles can be stored, but connecting is disabled to prevent direct-traffic leaks.".into(),
         );
     }
 
-    #[cfg(not(target_os = "linux"))]
     let _operation = state.operation.lock().unwrap_or_else(|e| e.into_inner());
     state.forwarder.set_mode(Upstream::Blocked);
     hide_account_windows(&app);
