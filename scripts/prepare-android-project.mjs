@@ -159,7 +159,10 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     @Volatile private var currentProfileId: String? = null
     private val tunnel = object : Tunnel {
         override fun getName(): String = "muse-deck"
-        override fun onStateChange(newState: Tunnel.State) {\n            currentState = newState\n            if (newState == Tunnel.State.DOWN) currentProfileId = null\n        }
+        override fun onStateChange(newState: Tunnel.State) {
+            currentState = newState
+            if (newState == Tunnel.State.DOWN) currentProfileId = null
+        }
     }
 
     @Command
