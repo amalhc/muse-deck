@@ -51,6 +51,8 @@ verify("Tauri plugin", plugin, [
   ["tunnel state callback", /override fun onStateChange\(newState: Tunnel\.State\)/],
   ["VPN consent Activity callback", /@ActivityCallback[\s\S]*onVpnPermissionResult/],
   ["background tunnel execution", /Dispatchers\.IO/],
+  ["serialized tunnel state transitions", /backendMutex\.withLock/],
+  ["backend state is queried for status and deletion", /backend\.getState\(tunnel\)/],
   ["Keystore vault is used", /MuseProfileVault\(activity\.applicationContext\)/],
   ["encrypted save command", /fun saveProfile\(invoke: Invoke\)/],
   ["profile listing command", /fun listProfiles\(invoke: Invoke\)/],
