@@ -1,11 +1,21 @@
 # Android implementation plan
 
-## Current status
+## Current status (updated 2026-12-22)
 
-Android is not a supported runtime yet. The current desktop implementation depends on a
-WireGuard userspace sidecar (`wireproxy`), desktop credential-store backends, and native
-account workspace windows. An Android APK that merely packages the web UI would not provide
-the app's VPN behavior or the desktop account-isolation model.
+Android remains **preview-only and is not a supported production runtime**. The branch now
+contains an integration scaffold using the official WireGuard Android tunnel library
+(`GoBackend`), a Tauri native plugin, VPN consent handling, profile persistence encrypted
+with Android Keystore AES-GCM, and CI checks for the generated Android project and merged
+VPN service manifest.
+
+These additions do not yet establish production VPN protection. The generated plugin and
+vault must compile in the current CI run, and the app still requires physical-device
+validation of consent, service/process lifecycle, peer handshake, traffic routing, DNS,
+IPv4/IPv6, network changes, and key-loss recovery. Do not advertise Android as a reliable
+VPN client until those release gates pass.
+
+Desktop continues to use the `wireproxy` sidecar and desktop credential-store backends.
+Android uses the native WireGuard backend; the desktop sidecar is not the Android data plane.
 
 ## Required architecture
 
