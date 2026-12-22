@@ -48,24 +48,24 @@ function draw() {
       </aside>
       <main>
         <header><div><small>YOUR WORKSPACE</small><h1>${current ? esc(current.name) : "Welcome"}</h1></div><span class="pill">PHASE 2</span></header>
-        <section class="route"><b>⌁</b><div><strong>App-only route · ${esc(routeStatus.phase)}</strong><small>${routeStatus.exitIp ? `Exit IP: ${esc(routeStatus.exitIp)}` : routeStatus.error ? esc(routeStatus.error) : routeStatus.phase === "direct" ? "Traffic is using the normal connection." : "Traffic is blocked while the route changes."}</small></div><span>${routeStatus.phase === "connected" ? "● VPN connected" : routeStatus.phase === "direct" ? "● Direct" : routeStatus.phase === "connecting" ? "● Connecting" : routeStatus.phase === "disconnecting" ? "● Disconnecting" : "● Blocked"}</span>${routeStatus.phase !== "direct" ? '<button id="disconnect">Return to direct</button>' : ""}</section>
+        <section class="route"><b>⌁</b><div><strong>${isAndroid ? "Device VPN route" : "App-only route"} · ${esc(routeStatus.phase)}</strong><small>${routeStatus.exitIp ? `Exit IP: ${esc(routeStatus.exitIp)}` : routeStatus.error ? esc(routeStatus.error) : routeStatus.phase === "direct" ? "Traffic is using the normal connection." : routeStatus.phase === "connected" && isAndroid ? "Android VPN service reports UP; peer handshake, DNS routing, and exit IP are not verified." : isAndroid ? "Android is changing the device VPN route; traffic may remain direct until the VPN is active." : "Traffic is blocked while the route changes."}</small></div><span>${routeStatus.phase === "connected" ? (isAndroid ? "● Service active · unverified" : "● VPN connected") : routeStatus.phase === "direct" ? "● Direct" : routeStatus.phase === "connecting" ? "● Connecting" : routeStatus.phase === "disconnecting" ? "● Disconnecting" : "● Blocked"}</span>${routeStatus.phase !== "direct" ? '<button id="disconnect">Return to direct</button>' : ""}</section>
         <input id="wg-config" type="file" accept=".conf,text/plain" hidden>
         ${current ? `
           <section class="hero">
             <small>ACCOUNT WORKSPACE</small>
             <h2>All your workspaces.<br>One calm place.</h2>
-            <p>Each account opens in its own native browser profile. Sign in separately; sessions stay separated.</p>
-            <button id="open" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${isDesktop ? "Open isolated workspace ↗" : "Preview Muse.ai ↗"}</button>
+            <p>${isAndroid ? "Android opens each workspace in its own browser profile. Sessions stay separate when supported by System WebView." : "Each account opens in its own native browser profile. Sign in separately; sessions stay separated."}</p>
+            <button id="open" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${isDesktop || isAndroid ? "Open isolated workspace ↗" : "Preview Muse.ai ↗"}</button>
             <div class="orb">M</div>
           </section>
           <h3>Workspace controls</h3>
           <section class="cards">
-            <article><b>◉ Session</b><p>Current state: ${current.status}. Account login is handled in its own browser profile.</p><button id="sleep" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${current.status === "active" ? "Hide workspace" : "Show workspace"} →</button></article>
+            <article><b>◉ Session</b><p>Current state: ${current.status}. ${isAndroid ? "Android opens this workspace in a dedicated WebView profile with separate cookies and storage." : "Account login is handled in its own browser profile."}</p><button id="sleep" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${current.status === "active" ? "Hide workspace" : "Show workspace"} →</button></article>
             <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
-            <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
-            <article><b>⌫ Remove workspace</b><p>Delete this account label and its local browser profile. Close its account window first.</p><button id="forget">Remove workspace →</button></article>
-            <article><b>⇧ WireGuard profiles</b><p>${vpnProfiles.length} profile(s) saved encrypted in the OS-backed vault. Connect verifies the exit IP before routing account windows; other device apps are not routed.</p>
-              <div class="profile-list">${vpnProfiles.map((profile) => `<div class="profile-row"><span>${esc(profile.name)}<small>${esc(profile.endpointHost)}:${profile.endpointPort} · ${profile.fullTunnel && profile.dnsServers.length ? "Ready" : "Needs full routes + DNS"}</small></span><button data-wg-connect="${esc(profile.id)}" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${routeStatus.profileId === profile.id && routeStatus.phase === "connected" ? "Connected" : "Connect"}</button><button data-wg-delete="${esc(profile.id)}">Delete</button></div>`).join("") || "<small>No imported profiles yet.</small>"}</div>
+            <article><b>⛨ Privacy</b><p>${isAndroid ? "Android uses separate WebView profiles; support depends on the installed System WebView." : "Account webviews do not receive the shell's Tauri command permissions."}</p><small>PROFILE ISOLATION</small></article>
+            <article><b>⌫ Remove workspace</b><p>${isAndroid ? "Remove this workspace and its isolated browser profile. Close its workspace window first." : "Delete this account label and its local browser profile. Close its account window first."}</p><button id="forget">Remove workspace →</button></article>
+            <article><b>⇧ WireGuard profiles</b><p>${vpnProfiles.length} profile(s) saved encrypted in the OS-backed vault. ${isAndroid ? "Android VpnService routes device traffic according to the imported profile. Full-tunnel profiles may route all device traffic through the VPN." : "Connect verifies the exit IP before routing account windows; other device apps are not routed."}</p>
+              <div class="profile-list">${vpnProfiles.map((profile) => `<div class="profile-row"><span>${esc(profile.name)}<small>${isAndroid ? "Encrypted in Android Keystore" : `${esc(profile.endpointHost)}:${profile.endpointPort} · ${profile.fullTunnel && profile.dnsServers.length ? "Ready" : "Needs full routes + DNS"}`}</small></span><button data-wg-connect="${esc(profile.id)}" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${routeStatus.profileId === profile.id && routeStatus.phase === "connected" ? (isAndroid ? "Service active" : "Connected") : "Connect"}</button><button data-wg-delete="${esc(profile.id)}">Delete</button></div>`).join("") || "<small>No imported profiles yet.</small>"}</div>
               <button id="import-wg">Import encrypted .conf →</button></article>
           </section>` : "<p>Select or add a workspace.</p>"}
         <footer class="disclaimer">Independent implementation · Credentials are not stored by the workspace shell</footer>
@@ -104,6 +104,7 @@ function bind(current?: Account) {
     try {
       if (current.status === "active") {
         if (isDesktop) await invoke("hide_account_workspace", { accountId: current.id });
+        else if (isAndroid) await invoke("plugin:wireguard|closeWorkspace", { accountId: current.id });
         mutate((value) => {
           const account = value.accounts.find((item) => item.id === current.id);
           if (account) account.status = "sleeping";
@@ -111,6 +112,8 @@ function bind(current?: Account) {
       } else {
         if (isDesktop) {
           await invoke("open_account_workspace", { accountId: current.id, accountName: current.name });
+        } else if (isAndroid) {
+          await invoke("plugin:wireguard|openWorkspace", { accountId: current.id, accountName: current.name });
         }
         mutate((value) => {
           const account = value.accounts.find((item) => item.id === current.id);
@@ -145,15 +148,22 @@ function bind(current?: Account) {
   root.querySelectorAll<HTMLElement>("[data-wg-connect]").forEach((element) =>
     element.addEventListener("click", async () => {
       const id = element.dataset.wgConnect;
-      if (!id || !isDesktop) return;
+      if (!id || !isTauri) return;
       routeStatus = { generation: routeStatus.generation + 1, phase: "connecting", profileId: id, directIp: null, exitIp: null, error: null };
       draw();
       try {
-        routeStatus = await invoke<RouteStatus>("connect_wireguard_profile", { profileId: id });
+        if (isAndroid) {
+          const permission = await invoke<{ granted: boolean }>("plugin:wireguard|requestPermission");
+          if (!permission.granted) throw new Error("VPN_PERMISSION_DENIED");
+          const connected = await invoke<{ phase: string; profileId: string }>("plugin:wireguard|connect", { profileId: id });
+          routeStatus = { generation: routeStatus.generation + 1, phase: connected.phase, profileId: connected.profileId, directIp: null, exitIp: null, error: null };
+        } else {
+          routeStatus = await invoke<RouteStatus>("connect_wireguard_profile", { profileId: id });
+        }
         draw();
       } catch (error) {
         await refreshRouteStatus();
-        alert(`VPN connection failed. Traffic remains blocked until you choose Return to direct.\n${String(error)}`);
+        alert(`${isAndroid ? "VPN could not be activated. Android may continue using the normal network; do not assume traffic is blocked." : "VPN connection failed. Traffic remains blocked until you choose Return to direct."}\\n${String(error)}`);
       }
     }),
   );
@@ -174,12 +184,10 @@ function bind(current?: Account) {
       if (!profileName?.trim()) return;
       configText = await file.text();
       if (isAndroid) {
-        const permission = await invoke<{ granted: boolean }>("plugin:wireguard|requestPermission");
-        if (!permission.granted) throw new Error("VPN_PERMISSION_DENIED");
-        const connected = await invoke<{ phase: string }>("plugin:wireguard|connect", { config: configText });
-        routeStatus = { generation: routeStatus.generation + 1, phase: connected.phase, profileId: "android-session", directIp: null, exitIp: null, error: null };
-        draw();
-        alert("Connected. Android profile is held in memory and will not persist after the app closes.");
+        const profileId = crypto.randomUUID();
+        await invoke("plugin:wireguard|saveProfile", { profileId, name: profileName.trim(), config: configText });
+        await refreshVpnProfiles();
+        alert(`Saved "${profileName.trim()}" encrypted with Android Keystore. Connect it from the profile list.`);
         return;
       }
       const saved = await invoke<WireGuardProfile>("save_wireguard_profile", {
@@ -206,7 +214,8 @@ function bind(current?: Account) {
       }
       if (!confirm(`Delete encrypted VPN profile "${profile.name}"?`)) return;
       try {
-        await invoke("remove_wireguard_profile", { profileId: id });
+        if (isAndroid) await invoke("plugin:wireguard|deleteProfile", { profileId: id });
+        else await invoke("remove_wireguard_profile", { profileId: id });
         await refreshVpnProfiles();
       } catch (error) {
         alert(`Could not delete VPN profile: ${String(error)}`);
@@ -215,10 +224,11 @@ function bind(current?: Account) {
   );
   root.querySelector("#forget")?.addEventListener("click", async () => {
     if (!current) return;
-    const accepted = confirm(`Remove "${current.name}" and delete its local Muse browser profile? This signs that profile out on this device.`);
+    const accepted = confirm(isAndroid ? `Remove the workspace label "${current.name}"?` : `Remove "${current.name}" and delete its local Muse browser profile? This signs that profile out on this device.`);
     if (!accepted) return;
     try {
       if (isDesktop) await invoke("forget_account_profile", { accountId: current.id });
+      else if (isAndroid) await invoke("plugin:wireguard|deleteWorkspace", { accountId: current.id });
       mutate((value) => {
         value.accounts = value.accounts.filter((item) => item.id !== current.id);
         value.selected = value.accounts[0]?.id ?? null;
@@ -229,6 +239,13 @@ function bind(current?: Account) {
   });
   root.querySelector("#open")?.addEventListener("click", async () => {
     if (!current) return;
+    if (isAndroid) {
+      try {
+        await invoke("plugin:wireguard|openWorkspace", { accountId: current.id, accountName: current.name });
+        mutate((value) => { const account = value.accounts.find((item) => item.id === current.id); if (account) account.status = "active"; });
+      } catch (error) { alert(`Could not open isolated Android workspace: ${String(error)}`); }
+      return;
+    }
     if (!isDesktop) {
       window.open("https://muse.ai", "_blank", "noopener,noreferrer");
       return;
@@ -265,8 +282,8 @@ async function refreshRouteStatus() {
   if (!isTauri) return;
   try {
     if (isAndroid) {
-      const status = await invoke<{ phase: string }>("plugin:wireguard|status");
-      routeStatus = { generation: routeStatus.generation, phase: status.phase, profileId: status.phase === "connected" ? "android-session" : null, directIp: null, exitIp: null, error: null };
+      const status = await invoke<{ phase: string; profileId: string | null }>("plugin:wireguard|status");
+      routeStatus = { generation: routeStatus.generation, phase: status.phase, profileId: status.profileId, directIp: null, exitIp: null, error: null };
     } else {
       routeStatus = await invoke<RouteStatus>("get_route_status");
     }
@@ -277,9 +294,14 @@ async function refreshRouteStatus() {
 }
 
 async function refreshVpnProfiles() {
-  if (!isDesktop) return;
+  if (!isTauri) return;
   try {
-    vpnProfiles = await invoke<WireGuardProfile[]>("list_wireguard_profiles");
+    if (isAndroid) {
+      const result = await invoke<{ profiles: { id: string; name: string }[] }>("plugin:wireguard|listProfiles");
+      vpnProfiles = result.profiles.map((profile) => ({ id: profile.id, name: profile.name, endpointHost: "Android profile", endpointPort: 0, addressCount: 0, dnsServers: [], fullTunnel: true, hasPresharedKey: false, mtu: null, persistentKeepalive: 0 }));
+    } else {
+      vpnProfiles = await invoke<WireGuardProfile[]>("list_wireguard_profiles");
+    }
     draw();
   } catch (error) {
     console.warn("Could not load encrypted VPN profile metadata", error);

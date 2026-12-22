@@ -119,9 +119,13 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
     };
 
     let (mode, generation) = Forwarder::snapshot(&inner);
-    // Local app/IPC endpoints must remain reachable even while external traffic is blocked or tunneled.
-    let effective_mode = if is_loopback_host(&request.host) { Upstream::Direct } else { mode.clone() };
-    let mut upstream = match &effective_mode {
+    // Never let remote WebView content bypass the selected route to reach host-local services.
+    // Tauri IPC is handled by the native bridge and does not need this proxy exception.
+    if !route_allows_loopback(&request.host, &mode) {
+        let _ = write_http_error(&mut client, 403, "Loopback Access Denied");
+        return;
+    }
+    let mut upstream = match &mode {
         Upstream::Blocked => {
             let _ = write_http_error(&mut client, 503, "Route Blocked");
             return;
@@ -292,6 +296,12 @@ fn is_loopback_host(host: &str) -> bool {
         || host.parse::<std::net::IpAddr>().map(|ip| ip.is_loopback()).unwrap_or(false)
 }
 
+fn route_allows_loopback(host: &str, _mode: &Upstream) -> bool {
+    // Account WebViews must never reach host-local services through this proxy,
+    // even in Direct mode. The trusted shell uses Tauri IPC, not proxy loopback.
+    !is_loopback_host(host)
+}
+
 fn valid_host(host: &str) -> bool {
     if host.parse::<std::net::IpAddr>().is_ok() {
         return true;
@@ -351,7 +361,12 @@ fn connect_direct_guarded(
 ) -> io::Result<TcpStream> {
     let addresses = (host, port).to_socket_addrs()?;
     let mut last_error = None;
+    let mut loopback_rejected = false;
     for address in addresses {
+        if address.ip().is_loopback() {
+            loopback_rejected = true;
+            continue;
+        }
         let (mode, generation) = Forwarder::snapshot(inner);
         if generation != expected_generation || &mode != expected_mode {
             return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "route changed during DNS resolution"));
@@ -368,7 +383,10 @@ fn connect_direct_guarded(
             Err(error) => last_error = Some(error),
         }
     }
-    Err(last_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "host did not resolve")))
+    if loopback_rejected && last_error.is_none() {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "loopback destinations are blocked"));
+    }
+    Err(last_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "host did not resolve to a usable address")))
 }
 
 fn connect_upstream_http(host: &str, port: u16, username: &str, password: &str, target_host: &str, target_port: u16) -> io::Result<TcpStream> {
@@ -462,34 +480,41 @@ mod extended_tests {
     }
 
     #[test]
-    fn direct_route_forwards_http_requests_to_loopback_origin() {
-        let origin = TcpListener::bind("127.0.0.1:0").unwrap();
-        let origin_port = origin.local_addr().unwrap().port();
-        let origin_worker = thread::spawn(move || {
-            let (mut stream, _) = origin.accept().unwrap();
-            let mut headers = Vec::new();
-            while !headers.ends_with(b"\r\n\r\n") {
-                let mut byte = [0u8; 1];
-                stream.read_exact(&mut byte).unwrap();
-                headers.push(byte[0]);
-            }
-            assert!(String::from_utf8(headers).unwrap().starts_with("GET /hello HTTP/1.1"));
-            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").unwrap();
-        });
+    fn loopback_ip_addresses_are_detected_after_dns_resolution() {
+        assert!("127.0.0.1".parse::<std::net::IpAddr>().unwrap().is_loopback());
+        assert!("::1".parse::<std::net::IpAddr>().unwrap().is_loopback());
+        assert!(!"192.168.1.1".parse::<std::net::IpAddr>().unwrap().is_loopback());
+    }
 
+    #[test]
+    fn loopback_targets_are_not_allowed_to_bypass_blocked_or_tunneled_routes() {
+        let blocked = Upstream::Blocked;
+        let tunneled = Upstream::HttpConnect {
+            host: "127.0.0.1".into(),
+            port: 25344,
+            username: "user".into(),
+            password: "pass".into(),
+        };
+        assert!(!route_allows_loopback("localhost", &blocked));
+        assert!(!route_allows_loopback("127.0.0.1", &tunneled));
+        assert!(!route_allows_loopback("localhost", &Upstream::Direct));
+        assert!(!route_allows_loopback("::1", &Upstream::Direct));
+        assert!(route_allows_loopback("example.com", &blocked));
+    }
+
+
+    #[test]
+    fn direct_route_rejects_loopback_origin_requests() {
         let proxy = Forwarder::start().unwrap();
         let mut client = TcpStream::connect(("127.0.0.1", proxy.port())).unwrap();
-        write!(client,
-            "GET http://127.0.0.1:{origin_port}/hello HTTP/1.1\r\nHost: 127.0.0.1:{origin_port}\r\n\r\n"
+        client.write_all(
+            b"GET http://127.0.0.1:9/hello HTTP/1.1\r\nHost: 127.0.0.1:9\r\n\r\n"
         ).unwrap();
         client.shutdown(Shutdown::Write).unwrap();
         let mut response = String::new();
         client.read_to_string(&mut response).unwrap();
-        assert!(response.starts_with("HTTP/1.1 200 OK"));
-        assert!(response.ends_with("ok"));
-        origin_worker.join().unwrap();
+        assert!(response.starts_with("HTTP/1.1 403 Loopback Access Denied"));
     }
-
     #[test]
     fn authenticates_http_connect_to_wireguard_sidecar() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

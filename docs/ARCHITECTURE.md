@@ -23,7 +23,7 @@ Tauri's profile identifier isolates cookies, local storage, IndexedDB, and cache
 - Windows: persistent profile isolation uses WebView2 profiles.
 - macOS: persistent profile isolation uses WKWebsiteDataStore identifiers on macOS 14+.
 - Linux: per-account WebView data directories are used.
-- Android: no Android implementation is included yet.
+- Android: preview-only native integration scaffold using the official WireGuard Android tunnel library, a Tauri plugin, VPN consent handling, and an Android Keystore-backed profile vault. It is not production-supported until physical-device routing, DNS, IPv4/IPv6, lifecycle, recovery, and account-isolation tests pass.
 - OAuth and identity-provider popup behavior has not yet been regression-tested. Embedded-browser authentication can be rejected by some identity providers.
 
 ## Not implemented
@@ -31,11 +31,11 @@ Tauri's profile identifier isolates cookies, local storage, IndexedDB, and cache
 - System-wide WireGuard tunnel or platform VPN service; current routing is limited to Muse Deck WebViews (plus the Windows shell).
 - OS firewall/kill-switch enforcement and packet-capture DNS leak tests.
 - Automatic timezone/language selection from the VPN endpoint.
-- Android VpnService implementation.
+- Production-validated Android VpnService behavior, peer-handshake verification, and device-level DNS/IPv4/IPv6 leak tests.
 - Signed installers and production release artifacts.
 
 ## Additional VPN safety requirements
 
-A route change must first block account traffic. A route may be marked connected only after tunnel health, DNS routing, and public exit-IP verification all pass. Any failed or superseded attempt must remain blocked. There must be no silent fallback to the direct connection.
+A route change must first block account traffic. Desktop account traffic may be marked connected only after tunnel health and public exit-IP verification pass; DNS leak testing remains outstanding. Android's current preview reports the native backend UP state and does not yet verify peer handshake, exit IP, or DNS routing, so it must remain preview-only. Any failed or superseded attempt must remain blocked. There must be no silent fallback to the direct connection.
 
 The current route is an app-scoped proxy tunnel, not a system-wide VPN. It must not be treated as production-grade privacy protection until the platform build, DNS leak, failure recovery, and OS firewall test suites pass.

@@ -5,17 +5,24 @@ An independent implementation inspired by the public project concept in [moccala
 ## Current implementation
 
 - Responsive account workspace dashboard with account labels, search, filters, pinning, and local UI state.
-- Native Tauri windows for Muse accounts on the supported desktop targets.
-- Persistent, isolated WebView profile per account:
+- Native Tauri windows for Muse accounts on supported desktop targets.
+- Persistent, isolated WebView profile per desktop account:
   - Windows: WebView2 profile identifier (WebView2 Runtime 101+).
   - Linux: separate WebView data directory per account.
 - Account windows open only to the fixed initial URL https://muse.ai.
 - Tauri custom commands are enrolled in the ACL manifest and granted only to the trusted local shell capability. Account webviews receive no capability.
 - Hide/wake controls for native account windows.
+- Desktop WireGuard profile import and AES-256-GCM encrypted vault backed by the OS credential store.
+- Desktop app-scoped routing through a pinned `wireproxy` sidecar, with exit-IP verification and blocked routing on failure.
+- Android preview scaffold: native WireGuard GoBackend plugin, VPN consent callback, encrypted profile vault using Android Keystore AES-GCM, and CI checks for the generated project and merged VPN service manifest.
 
-## Not yet complete
+## Platform and release status
 
-This is not yet a full replacement for Muse Deck. It can validate and save standard WireGuard .conf profiles encrypted with AES-256-GCM; the vault key is held by the platform credential store. It can start a WireGuard userspace sidecar through a local HTTP CONNECT forwarder with per-session proxy authentication, checks that the exit IP differs from the direct IP before enabling account windows, and blocks traffic if the sidecar exits or repeated exit-IP checks fail. This routes Muse Deck account windows (and the shell on Windows), not all device traffic. System-wide firewall/kill-switch enforcement, packet-level DNS leak testing, automatic timezone/language matching, Android native VPN integration, and signed production installers are not implemented. The supported desktop build matrix is Windows and Linux; macOS is not a release target. Android is a planned target; the desktop WireGuard sidecar and desktop credential-store backend are not treated as Android-compatible. The HTTP CONNECT route is designed to keep target DNS resolution inside the WireGuard sidecar; it still requires DNS leak testing on each supported WebView platform. The route panel reports app-scoped tunnel status; it is not a device-wide VPN.
+**Windows and Linux are the desktop targets. Android is preview-only, not a supported production runtime. macOS is not a release target.**
+
+Android's generated native plugin and debug APK are still an integration scaffold. CI compilation and manifest checks do not prove a working peer handshake, correct route/DNS behavior, process-death recovery, or leak prevention on a physical device. Android account-session isolation and production signing/release validation are also incomplete. Do not rely on the Android preview as a production VPN.
+
+The desktop WireGuard route is app-scoped: it routes Muse Deck account WebViews (and the shell on Windows), not all device traffic. System-wide firewall/kill-switch enforcement and packet-level DNS leak testing are not implemented. The desktop HTTP CONNECT route is designed to keep target DNS resolution inside the WireGuard sidecar, but this requires platform-specific leak testing.
 
 ## Development
 
@@ -37,10 +44,11 @@ npm run tauri -- build
 ## Security notes
 
 - Never commit passwords, session cookies, VPN configs, private keys, or tokens.
-- WireGuard profile files are encrypted at rest; the vault key is stored in the OS credential store (Windows Credential Manager or Linux Secret Service). There is no plaintext fallback.
+- Desktop WireGuard profile files are encrypted at rest; the vault key is stored in Windows Credential Manager or Linux Secret Service. There is no plaintext fallback.
+- Android preview profile material is encrypted with AES-GCM using a non-exportable Android Keystore key; physical-device recovery and lifecycle tests remain outstanding.
 - The shell stores only account labels and UI state in browser local storage. VPN profile metadata is stored separately; profile contents are encrypted in the native vault.
-- Muse login and cookies stay inside the platform's isolated WebView profile.
+- Muse login and cookies stay inside the platform's isolated desktop WebView profile.
 - Account windows have no Tauri capability; only the trusted shell is allowed to invoke account-management commands.
-- Do not rely on this build as a production privacy/security tool until DNS leak tests and OS firewall enforcement pass on the target platform. The current tunnel routes only Muse Deck WebViews, not all device traffic.
+- Do not rely on this build as a production privacy/security tool until DNS leak tests and OS firewall enforcement pass on the target platform. The desktop tunnel is app-scoped, not device-wide.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/ANDROID.md](docs/ANDROID.md). MIT licensed.
