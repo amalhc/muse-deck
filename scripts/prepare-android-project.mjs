@@ -347,7 +347,12 @@ internal class MuseProfileVault(context: Context) {
     @Synchronized
     fun save(profileId: String, name: String, config: String) {
         validateId(profileId)
+        require(name.isNotBlank() && name.length <= 60 && name.none { it.isISOControl() }) {
+            "PROFILE_NAME_INVALID"
+        }
         require(config.isNotBlank()) { "WIREGUARD_CONFIG_EMPTY" }
+        require(config.toByteArray(Charsets.UTF_8).size <= 64 * 1024) { "CONFIG_TOO_LARGE" }
+        check(prefs.contains(profileId) || list().size < 100) { "PROFILE_LIMIT_REACHED" }
         val ivAndCiphertext = encrypt(profileId, config)
         check(prefs.edit().putString(profileId, Base64.encodeToString(ivAndCiphertext, Base64.NO_WRAP)).putString("$profileId.name", name).commit()) {
             "PROFILE_STORAGE_FAILED"
