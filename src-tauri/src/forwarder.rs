@@ -361,7 +361,12 @@ fn connect_direct_guarded(
 ) -> io::Result<TcpStream> {
     let addresses = (host, port).to_socket_addrs()?;
     let mut last_error = None;
+    let mut loopback_rejected = false;
     for address in addresses {
+        if address.ip().is_loopback() {
+            loopback_rejected = true;
+            continue;
+        }
         let (mode, generation) = Forwarder::snapshot(inner);
         if generation != expected_generation || &mode != expected_mode {
             return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "route changed during DNS resolution"));
@@ -378,7 +383,10 @@ fn connect_direct_guarded(
             Err(error) => last_error = Some(error),
         }
     }
-    Err(last_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "host did not resolve")))
+    if loopback_rejected && last_error.is_none() {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "loopback destinations are blocked"));
+    }
+    Err(last_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "host did not resolve to a usable address")))
 }
 
 fn connect_upstream_http(host: &str, port: u16, username: &str, password: &str, target_host: &str, target_port: u16) -> io::Result<TcpStream> {
@@ -469,6 +477,13 @@ mod extended_tests {
         assert!(is_loopback_host("127.0.0.1"));
         assert!(is_loopback_host("::1"));
         assert!(!is_loopback_host("example.com"));
+    }
+
+    #[test]
+    fn loopback_ip_addresses_are_detected_after_dns_resolution() {
+        assert!("127.0.0.1".parse::<std::net::IpAddr>().unwrap().is_loopback());
+        assert!("::1".parse::<std::net::IpAddr>().unwrap().is_loopback());
+        assert!(!"192.168.1.1".parse::<std::net::IpAddr>().unwrap().is_loopback());
     }
 
     #[test]
