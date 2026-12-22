@@ -1,9 +1,19 @@
-//! Android preview shell. No desktop proxy, sidecar, vault, or VPN commands are
-//! registered here. Native account isolation and VpnService are separate release gates.
+//! Android app entry point and native WireGuard plugin registration.
 
 #[tauri::mobile_entry_point]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(
+            tauri::plugin::Builder::new("wireguard")
+                .setup(|_app, api| {
+                    api.register_android_plugin(
+                        "app.amalhc.musedeck",
+                        "MuseWireGuardPlugin",
+                    )?;
+                    Ok(())
+                })
+                .build(),
+        )
         .setup(|app| {
             let window_config = app
                 .config()
@@ -18,5 +28,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("failed to run Muse Deck Android preview shell");
+        .expect("failed to run Muse Deck Android app");
 }
