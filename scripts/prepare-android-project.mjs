@@ -115,8 +115,145 @@ console.log(`Generated native WireGuard runtime adapter at ${controllerPath}`);
 
 
 const pluginPath = resolve(nativeDir, "MuseWireGuardPlugin.kt");
-const pluginSource = "package __NAMESPACE__\n\nimport android.app.Activity\nimport android.net.VpnService\nimport androidx.activity.result.ActivityResult\nimport app.tauri.annotation.ActivityCallback\nimport app.tauri.annotation.Command\nimport app.tauri.annotation.InvokeArg\nimport app.tauri.annotation.TauriPlugin\nimport app.tauri.plugin.Invoke\nimport app.tauri.plugin.JSObject\nimport app.tauri.plugin.Plugin\nimport com.wireguard.android.backend.GoBackend\nimport com.wireguard.android.backend.Tunnel\nimport com.wireguard.config.Config\nimport java.io.ByteArrayInputStream\nimport kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.SupervisorJob\nimport kotlinx.coroutines.launch\n\n@InvokeArg\ninternal class WireGuardConnectArgs {\n    lateinit var config: String\n}\n\n@TauriPlugin\nclass MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {\n    private val backend = GoBackend(activity.applicationContext)\n    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)\n    @Volatile private var currentState: Tunnel.State = Tunnel.State.DOWN\n    private val tunnel = object : Tunnel {\n        override fun getName(): String = \"muse-deck\"\n        override fun onStateChange(newState: Tunnel.State) {\n            currentState = newState\n        }\n    }\n\n    @Command\n    fun requestPermission(invoke: Invoke) {\n        val intent = VpnService.prepare(activity)\n        if (intent == null) {\n            invoke.resolve(JSObject().put(\"granted\", true))\n            return\n        }\n        startActivityForResult(invoke, intent, \"onVpnPermissionResult\")\n    }\n\n    @ActivityCallback\n    fun onVpnPermissionResult(invoke: Invoke, result: ActivityResult) {\n        if (result.resultCode == Activity.RESULT_OK && VpnService.prepare(activity) == null) {\n            invoke.resolve(JSObject().put(\"granted\", true))\n        } else {\n            invoke.reject(\"VPN_PERMISSION_DENIED\", \"VPN_PERMISSION_DENIED\")\n        }\n    }\n\n    @Command\n    fun connect(invoke: Invoke) {\n        val args = invoke.parseArgs(WireGuardConnectArgs::class.java)\n        scope.launch {\n            try {\n                check(VpnService.prepare(activity) == null) { \"VPN_PERMISSION_REQUIRED\" }\n                require(args.config.isNotBlank()) { \"WIREGUARD_CONFIG_EMPTY\" }\n                val parsed = Config.parse(\n                    ByteArrayInputStream(args.config.toByteArray(Charsets.UTF_8))\n                )\n                val state = backend.setState(tunnel, Tunnel.State.UP, parsed)\n                check(state == Tunnel.State.UP) { \"VPN_DID_NOT_REACH_UP_STATE\" }\n                currentState = state\n                invoke.resolve(JSObject().put(\"phase\", \"connected\"))\n            } catch (error: Exception) {\n                invoke.reject(error.message ?: \"WIREGUARD_CONNECT_FAILED\")\n            }\n        }\n    }\n\n    @Command\n    fun disconnect(invoke: Invoke) {\n        scope.launch {\n            try {\n                backend.setState(tunnel, Tunnel.State.DOWN, null)\n                currentState = Tunnel.State.DOWN\n                invoke.resolve(JSObject().put(\"phase\", \"direct\"))\n            } catch (error: Exception) {\n                invoke.reject(error.message ?: \"WIREGUARD_DISCONNECT_FAILED\")\n            }\n        }\n    }\n\n    @Command\n    fun status(invoke: Invoke) {\n        invoke.resolve(JSObject().put(\"phase\", currentState.name.lowercase()))\n    }\n}\n".replace("__NAMESPACE__", namespace);
-await writeFile(pluginPath, pluginSource);
+const pluginSource = `package ${namespace}
+
+import android.app.Activity
+import android.net.VpnService
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import com.wireguard.android.backend.GoBackend
+import com.wireguard.android.backend.Tunnel
+import com.wireguard.config.Config
+import java.io.ByteArrayInputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+
+@InvokeArg
+internal class SaveProfileArgs {
+    lateinit var profileId: String
+    lateinit var name: String
+    lateinit var config: String
+}
+
+@InvokeArg
+internal class ProfileIdArgs {
+    lateinit var profileId: String
+}
+
+@TauriPlugin
+class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
+    private val backend = GoBackend(activity.applicationContext)
+    private val vault = MuseProfileVault(activity.applicationContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var currentState: Tunnel.State = Tunnel.State.DOWN
+    private val tunnel = object : Tunnel {
+        override fun getName(): String = "muse-deck"
+        override fun onStateChange(newState: Tunnel.State) { currentState = newState }
+    }
+
+    @Command
+    fun requestPermission(invoke: Invoke) {
+        val intent = VpnService.prepare(activity)
+        if (intent == null) {
+            invoke.resolve(JSObject().put("granted", true))
+            return
+        }
+        startActivityForResult(invoke, intent, "onVpnPermissionResult")
+    }
+
+    @ActivityCallback
+    fun onVpnPermissionResult(invoke: Invoke, result: ActivityResult) {
+        if (result.resultCode == Activity.RESULT_OK && VpnService.prepare(activity) == null) {
+            invoke.resolve(JSObject().put("granted", true))
+        } else {
+            invoke.reject("VPN_PERMISSION_DENIED", "VPN_PERMISSION_DENIED")
+        }
+    }
+
+    @Command
+    fun saveProfile(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(SaveProfileArgs::class.java)
+            require(args.name.isNotBlank()) { "PROFILE_NAME_EMPTY" }
+            vault.save(args.profileId, args.name, args.config)
+            invoke.resolve(JSObject().put("profileId", args.profileId).put("name", args.name))
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "PROFILE_SAVE_FAILED")
+        }
+    }
+
+    @Command
+    fun listProfiles(invoke: Invoke) {
+        try {
+            val profiles = JSONArray()
+            vault.list().forEach { (id, name) ->
+                profiles.put(JSObject().put("id", id).put("name", name))
+            }
+            invoke.resolve(JSObject().put("profiles", profiles))
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "PROFILE_LIST_FAILED")
+        }
+    }
+
+    @Command
+    fun deleteProfile(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(ProfileIdArgs::class.java)
+            check(currentState != Tunnel.State.UP) { "DISCONNECT_BEFORE_DELETE" }
+            vault.delete(args.profileId)
+            invoke.resolve(JSObject().put("deleted", true))
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "PROFILE_DELETE_FAILED")
+        }
+    }
+
+    @Command
+    fun connect(invoke: Invoke) {
+        val args = invoke.parseArgs(ProfileIdArgs::class.java)
+        scope.launch {
+            try {
+                check(VpnService.prepare(activity) == null) { "VPN_PERMISSION_REQUIRED" }
+                val configText = vault.load(args.profileId) ?: error("PROFILE_NOT_FOUND")
+                val parsed = Config.parse(ByteArrayInputStream(configText.toByteArray(Charsets.UTF_8)))
+                val state = backend.setState(tunnel, Tunnel.State.UP, parsed)
+                check(state == Tunnel.State.UP) { "VPN_DID_NOT_REACH_UP_STATE" }
+                currentState = state
+                invoke.resolve(JSObject().put("phase", "connected").put("profileId", args.profileId))
+            } catch (error: Exception) {
+                invoke.reject(error.message ?: "WIREGUARD_CONNECT_FAILED")
+            }
+        }
+    }
+
+    @Command
+    fun disconnect(invoke: Invoke) {
+        scope.launch {
+            try {
+                backend.setState(tunnel, Tunnel.State.DOWN, null)
+                currentState = Tunnel.State.DOWN
+                invoke.resolve(JSObject().put("phase", "direct"))
+            } catch (error: Exception) {
+                invoke.reject(error.message ?: "WIREGUARD_DISCONNECT_FAILED")
+            }
+        }
+    }
+
+    @Command
+    fun status(invoke: Invoke) {
+        invoke.resolve(JSObject().put("phase", currentState.name.lowercase()))
+    }
+}
+`;
+
 console.log(`Generated Tauri WireGuard plugin at ${pluginPath}`);
 
 
@@ -142,11 +279,11 @@ internal class MuseProfileVault(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("muse-vpn-vault", Context.MODE_PRIVATE)
 
     @Synchronized
-    fun save(profileId: String, config: String) {
+    fun save(profileId: String, name: String, config: String) {
         validateId(profileId)
         require(config.isNotBlank()) { "WIREGUARD_CONFIG_EMPTY" }
         val ivAndCiphertext = encrypt(profileId, config)
-        check(prefs.edit().putString(profileId, Base64.encodeToString(ivAndCiphertext, Base64.NO_WRAP)).commit()) {
+        check(prefs.edit().putString(profileId, Base64.encodeToString(ivAndCiphertext, Base64.NO_WRAP)).putString("$profileId.name", name).commit()) {
             "PROFILE_STORAGE_FAILED"
         }
     }
@@ -166,9 +303,14 @@ internal class MuseProfileVault(context: Context) {
     }
 
     @Synchronized
+    fun list(): List<Pair<String, String>> = prefs.all.keys.filter { !it.endsWith(".name") }.mapNotNull { id ->
+        prefs.getString("$id.name", null)?.let { name -> id to name }
+    }
+
+    @Synchronized
     fun delete(profileId: String) {
         validateId(profileId)
-        check(prefs.edit().remove(profileId).commit()) { "PROFILE_DELETE_FAILED" }
+        check(prefs.edit().remove(profileId).remove("$profileId.name").commit()) { "PROFILE_DELETE_FAILED" }
     }
 
     private fun encrypt(profileId: String, plaintext: String): ByteArray {
