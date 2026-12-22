@@ -193,38 +193,46 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun saveProfile(invoke: Invoke) {
-        try {
-            val args = invoke.parseArgs(SaveProfileArgs::class.java)
-            require(args.name.isNotBlank()) { "PROFILE_NAME_EMPTY" }
-            vault.save(args.profileId, args.name, args.config)
-            invoke.resolve(JSObject().put("profileId", args.profileId).put("name", args.name))
-        } catch (error: Exception) {
-            invoke.reject(error.message ?: "PROFILE_SAVE_FAILED")
+        val args = invoke.parseArgs(SaveProfileArgs::class.java)
+        scope.launch {
+            try {
+                require(args.name.isNotBlank()) { "PROFILE_NAME_EMPTY" }
+                vault.save(args.profileId, args.name, args.config)
+                invoke.resolve(JSObject().put("profileId", args.profileId).put("name", args.name))
+            } catch (error: Exception) {
+                invoke.reject(error.message ?: "PROFILE_SAVE_FAILED")
+            }
         }
     }
 
     @Command
     fun listProfiles(invoke: Invoke) {
-        try {
-            val profiles = JSONArray()
-            vault.list().forEach { (id, name) ->
-                profiles.put(JSObject().put("id", id).put("name", name))
+        scope.launch {
+            try {
+                val profiles = JSONArray()
+                vault.list().forEach { (id, name) ->
+                    profiles.put(JSObject().put("id", id).put("name", name))
+                }
+                invoke.resolve(JSObject().put("profiles", profiles))
+            } catch (error: Exception) {
+                invoke.reject(error.message ?: "PROFILE_LIST_FAILED")
             }
-            invoke.resolve(JSObject().put("profiles", profiles))
-        } catch (error: Exception) {
-            invoke.reject(error.message ?: "PROFILE_LIST_FAILED")
         }
     }
 
     @Command
     fun deleteProfile(invoke: Invoke) {
-        try {
-            val args = invoke.parseArgs(ProfileIdArgs::class.java)
-            check(backend.getState(tunnel) != Tunnel.State.UP) { "DISCONNECT_BEFORE_DELETE" }
-            vault.delete(args.profileId)
-            invoke.resolve(JSObject().put("deleted", true))
-        } catch (error: Exception) {
-            invoke.reject(error.message ?: "PROFILE_DELETE_FAILED")
+        val args = invoke.parseArgs(ProfileIdArgs::class.java)
+        scope.launch {
+            backendMutex.withLock {
+                try {
+                    check(backend.getState(tunnel) != Tunnel.State.UP) { "DISCONNECT_BEFORE_DELETE" }
+                    vault.delete(args.profileId)
+                    invoke.resolve(JSObject().put("deleted", true))
+                } catch (error: Exception) {
+                    invoke.reject(error.message ?: "PROFILE_DELETE_FAILED")
+                }
+            }
         }
     }
 
