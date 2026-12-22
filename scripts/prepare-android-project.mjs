@@ -125,6 +125,7 @@ const pluginSource = `package ${namespace}
 import android.app.Activity
 import android.net.VpnService
 import androidx.activity.result.ActivityResult
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -138,6 +139,7 @@ import com.wireguard.config.Config
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -162,6 +164,11 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     private val vault = MuseProfileVault(activity.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val backendMutex = Mutex()
+
+    override fun onDestroy(activity: AppCompatActivity) {
+        scope.cancel()
+        super.onDestroy(activity)
+    }
     private val runtimePrefs = activity.applicationContext.getSharedPreferences("muse-vpn-runtime", Activity.MODE_PRIVATE)
     @Volatile private var currentState: Tunnel.State = Tunnel.State.DOWN
     @Volatile private var currentProfileId: String? = runtimePrefs.getString("active-profile-id", null)
