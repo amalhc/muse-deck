@@ -66,7 +66,7 @@ class MuseAccountActivity : Activity() {
             ))
             webView.loadUrl("https://muse.ai")
         } catch (error: Exception) {
-            showMessage("Could not open isolated workspace: ${error.message ?: "WebView error"}")
+            showMessage("Could not open isolated workspace: \${error.message ?: "WebView error"}")
         }
     }
 
