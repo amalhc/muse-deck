@@ -121,7 +121,7 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
     let (mode, generation) = Forwarder::snapshot(&inner);
     // Never let remote WebView content bypass the selected route to reach host-local services.
     // Tauri IPC is handled by the native bridge and does not need this proxy exception.
-    if is_loopback_host(&request.host) && mode != Upstream::Direct {
+    if !route_allows_loopback(&request.host, &mode) {
         let _ = write_http_error(&mut client, 403, "Loopback Access Denied");
         return;
     }
@@ -294,6 +294,10 @@ fn is_loopback_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost")
         || host.to_ascii_lowercase().ends_with(".localhost")
         || host.parse::<std::net::IpAddr>().map(|ip| ip.is_loopback()).unwrap_or(false)
+}
+
+fn route_allows_loopback(host: &str, mode: &Upstream) -> bool {
+    !is_loopback_host(host) || matches!(mode, Upstream::Direct)
 }
 
 fn valid_host(host: &str) -> bool {
@@ -474,9 +478,10 @@ mod extended_tests {
             username: "user".into(),
             password: "pass".into(),
         };
-        assert!(is_loopback_host("localhost") && blocked != Upstream::Direct);
-        assert!(is_loopback_host("127.0.0.1") && tunneled != Upstream::Direct);
-        assert!(Upstream::Direct == Upstream::Direct);
+        assert!(!route_allows_loopback("localhost", &blocked));
+        assert!(!route_allows_loopback("127.0.0.1", &tunneled));
+        assert!(route_allows_loopback("localhost", &Upstream::Direct));
+        assert!(route_allows_loopback("example.com", &blocked));
     }
 
 
