@@ -54,16 +54,16 @@ function draw() {
           <section class="hero">
             <small>ACCOUNT WORKSPACE</small>
             <h2>All your workspaces.<br>One calm place.</h2>
-            <p>Each account opens in its own native browser profile. Sign in separately; sessions stay separated.</p>
+            <p>${isAndroid ? "Android preview only: these are workspace labels; isolated browser sessions are not implemented yet." : "Each account opens in its own native browser profile. Sign in separately; sessions stay separated."}</p>
             <button id="open" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${isDesktop ? "Open isolated workspace ↗" : "Preview Muse.ai ↗"}</button>
             <div class="orb">M</div>
           </section>
           <h3>Workspace controls</h3>
           <section class="cards">
-            <article><b>◉ Session</b><p>Current state: ${current.status}. Account login is handled in its own browser profile.</p><button id="sleep" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${current.status === "active" ? "Hide workspace" : "Show workspace"} →</button></article>
+            <article><b>◉ Session</b><p>Current state: ${current.status}. ${isAndroid ? "Android preview does not yet create an isolated browser profile for this workspace." : "Account login is handled in its own browser profile."}</p><button id="sleep" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${current.status === "active" ? "Hide workspace" : "Show workspace"} →</button></article>
             <article><b>◆ Quick access</b><p>${current.pinned ? "Pinned to the top of your list." : "Pin this workspace for quick access."}</p><button id="pin">${current.pinned ? "Unpin" : "Pin workspace"} →</button></article>
-            <article><b>⛨ Privacy</b><p>Account webviews do not receive the shell's Tauri command permissions.</p><small>PROFILE ISOLATION</small></article>
-            <article><b>⌫ Remove workspace</b><p>Delete this account label and its local browser profile. Close its account window first.</p><button id="forget">Remove workspace →</button></article>
+            <article><b>⛨ Privacy</b><p>${isAndroid ? "Android account-session isolation is not implemented in this preview." : "Account webviews do not receive the shell's Tauri command permissions."}</p><small>PROFILE ISOLATION</small></article>
+            <article><b>⌫ Remove workspace</b><p>${isAndroid ? "Remove this local workspace label; no isolated browser profile is currently attached." : "Delete this account label and its local browser profile. Close its account window first."}</p><button id="forget">Remove workspace →</button></article>
             <article><b>⇧ WireGuard profiles</b><p>${vpnProfiles.length} profile(s) saved encrypted in the OS-backed vault. ${isAndroid ? "Android VpnService routes device traffic according to the imported profile. Full-tunnel profiles may route all device traffic through the VPN." : "Connect verifies the exit IP before routing account windows; other device apps are not routed."}</p>
               <div class="profile-list">${vpnProfiles.map((profile) => `<div class="profile-row"><span>${esc(profile.name)}<small>${isAndroid ? "Encrypted in Android Keystore" : `${esc(profile.endpointHost)}:${profile.endpointPort} · ${profile.fullTunnel && profile.dnsServers.length ? "Ready" : "Needs full routes + DNS"}`}</small></span><button data-wg-connect="${esc(profile.id)}" ${routeStatus.phase === "connecting" || routeStatus.phase === "disconnecting" ? "disabled" : ""}>${routeStatus.profileId === profile.id && routeStatus.phase === "connected" ? (isAndroid ? "Service active" : "Connected") : "Connect"}</button><button data-wg-delete="${esc(profile.id)}">Delete</button></div>`).join("") || "<small>No imported profiles yet.</small>"}</div>
               <button id="import-wg">Import encrypted .conf →</button></article>
@@ -221,7 +221,7 @@ function bind(current?: Account) {
   );
   root.querySelector("#forget")?.addEventListener("click", async () => {
     if (!current) return;
-    const accepted = confirm(`Remove "${current.name}" and delete its local Muse browser profile? This signs that profile out on this device.`);
+    const accepted = confirm(isAndroid ? `Remove the workspace label "${current.name}"?` : `Remove "${current.name}" and delete its local Muse browser profile? This signs that profile out on this device.`);
     if (!accepted) return;
     try {
       if (isDesktop) await invoke("forget_account_profile", { accountId: current.id });
