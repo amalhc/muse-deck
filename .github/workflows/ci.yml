@@ -163,6 +163,8 @@ jobs:
         run: npm run tauri -- android init --ci --skip-targets-install
       - name: Prepare generated project with official WireGuard tunnel library
         run: node scripts/prepare-android-project.mjs
+      - name: Prepare isolated Android account WebView profiles
+        run: node scripts/prepare-android-workspaces.mjs
       - name: Verify native Android tunnel dependency configuration
         run: node scripts/verify-android-project.mjs
       - name: Archive generated Android project for native implementation review
