@@ -115,8 +115,8 @@ this refactor before the Android project scaffold and Android-specific build job
 - Workflow job: `android-preview` on Ubuntu.
 - Toolchain: Java 21, Android SDK Platform/Build Tools 36, NDK 27.2, and Rust target `aarch64-linux-android`.
 - The job runs `tauri android init --ci`, then builds a debug APK for the arm64 ABI and uploads it as `muse-deck-android-preview`.
-- The generated Android project currently exists only in the CI runner. Once the job passes, its generated native project should be reviewed and committed before adding Kotlin VPN or Keystore implementation.
-- The artifact must be labeled preview-only. It has no Android VPN service, no TUN data plane, and no Android Keystore vault integration.
+- The generated Android project currently exists only in the CI runner and is prepared by `scripts/prepare-android-project.mjs` before compilation.
+- The CI artifact is a debug preview. The official WireGuard dependency contributes a VPN service and the generated plugin contains a connect path, but neither build success nor manifest presence proves reliable on-device routing or production readiness.
 
 ## Native engine decision (2026-12-22)
 
@@ -139,10 +139,7 @@ That step pins the library version and enables Java 17 plus core-library desugar
 required by the upstream embedding guidance. The generated project is archived after this
 preparation and before the APK build so the effective Gradle configuration can be reviewed.
 
-This is a dependency/toolchain integration milestone only. The app does not yet instantiate
-`GoBackend`, translate stored profiles into the library's config model, request VPN consent,
-or report tunnel state. Do not expose a Connect control or claim Android VPN support until
-those paths and the fail-closed tests are implemented.
+The generated plugin now instantiates `GoBackend`, parses saved profiles with `Config.parse`, requests Android VPN consent, and reports the backend's UP/DOWN state to the frontend. This is still an integration scaffold: it has not been validated on physical devices, does not verify a peer handshake or exit IP, and must not be marketed as production VPN protection.
 
 ### CI assertions added
 
@@ -166,7 +163,7 @@ The generated Android project preparation now writes `MuseWireGuardRuntime.kt` i
 
 The adapter is generated during CI rather than committed under `src-tauri/gen`, because Tauri owns that generated project directory. CI's Android preparation verifier now checks for the adapter and its core safety guards; the Gradle build compiles the Kotlin source.
 
-**Still not connected to the UI:** no Tauri plugin/command currently exposes this adapter, the consent intent has no Activity-result bridge yet, and profile storage is not implemented. Do not present Android connect controls or claim a functioning VPN until those pieces and on-device routing/leak tests are complete.
+The separate runtime adapter is a reference scaffold; the generated `MuseWireGuardPlugin.kt` is the class registered by the Android entry point. It exposes the consent Activity callback and background connect/disconnect commands. These commands are wired to the Android UI, but device lifecycle, route/DNS correctness, peer handshake, and leak behavior remain unverified.
 
 
 ## Android Keystore vault scaffold (branch: android-keystore-profiles)
@@ -181,11 +178,11 @@ The generated Android project now includes a MuseProfileVault.kt helper with the
 
 The Android project verifier checks the presence of the Keystore provider, AES-GCM, authenticated profile IDs, app-private storage, and randomized encryption.
 
-**Integration is not complete:** the Tauri plugin and frontend do not yet call this helper. Profile names/metadata, migration, key invalidation recovery, device tests, and the native save/load/delete command bridge remain to be implemented. This branch is isolated from main while the existing CI run completes; it is not a release-ready feature.
+The native Tauri plugin and Android frontend now call this helper for save/load/list/delete/connect. Profile names and IDs remain app-private metadata while configuration payloads are encrypted. Key invalidation recovery, migration, backup/restore policy, and physical-device tests remain outstanding; this is not a release-ready feature.
 
 
 ## Encrypted Android profile management
 
 The generated Tauri Android plugin now exposes native `saveProfile`, `listProfiles`, `deleteProfile`, and profile-ID-based `connect` commands. The plugin delegates profile encryption/decryption to `MuseProfileVault`; raw WireGuard configuration is not written to preferences. The Android UI imports a `.conf` into the encrypted vault, lists saved profile names, requests VPN consent before connecting a selected saved profile, and deletes profiles through the native plugin.
 
-The profile ID and display name are stored as app-private metadata; only the configuration payload is encrypted with the non-exportable Android Keystore AES-GCM key. A missing or invalidated key fails closed rather than falling back to plaintext. This remains a scaffold pending Android Gradle compilation, manifest verification, physical-device VPN tests, and review of lifecycle/revocation behavior.
+The profile ID and display name are stored as app-private metadata; only the configuration payload is encrypted with the non-exportable Android Keystore AES-GCM key. A missing or invalidated key fails closed rather than falling back to plaintext. The latest CI run compiled the Android debug APK and passed merged-manifest checks for the official WireGuard VPN service and its protected binding. Physical-device VPN tests, process/service lifecycle checks, network changes, DNS/IPv4/IPv6 leak tests, and key invalidation/recovery review remain outstanding.
