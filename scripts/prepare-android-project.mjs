@@ -28,8 +28,12 @@ gradle = gradle.replace(
 if (!gradle.includes('coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")')) {
   gradle = gradle.replace(
     'dependencies {',
-    'dependencies {\n    implementation("com.wireguard.android:tunnel:1.0.20260102")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")',
+    [
+      'dependencies {',
+      '    implementation("com.wireguard.android:tunnel:1.0.20260102")',
+      '    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")',
+      '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")',
+    ].join("\\n"),
   );
 }
 if (!gradle.includes("VERSION_17") || !gradle.includes('com.wireguard.android:tunnel:1.0.20260102')) {
