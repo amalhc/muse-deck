@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 const gradlePath = resolve("src-tauri/gen/android/app/build.gradle.kts");
 const gradle = await readFile(gradlePath, "utf8");
-const namespaceMatch = gradle.match(/namespace\s*=\s*"([^"]+)"/);
+const namespaceMatch = gradle.match(/namespace["profile identity persistence failure disconnects tunnel", /backend\\.setState\\(tunnel, Tunnel\\.State\\.DOWN, null\\)[\\s\\S]{0,160}ACTIVE_PROFILE_STATE_STORAGE_FAILED/],*=\s*"([^"]+)"/);
 if (!namespaceMatch) throw new Error("Android namespace is missing.");
 const nativeDir = resolve("src-tauri/gen/android/app/src/main/java", namespaceMatch[1].split(".").join("/"));
 
