@@ -41,6 +41,7 @@ verify("Keystore vault", vault, [
   ["profile ID authenticated as AAD", /cipher\.updateAAD\(profileId\.toByteArray/],
   ["app-private ciphertext storage", /getSharedPreferences\("muse-vpn-vault"/],
   ["randomized encryption required", /setRandomizedEncryptionRequired\(true\)/],
+  ["missing Keystore key does not silently replace existing vault", /VAULT_KEY_MISSING_REIMPORT_REQUIRED/],
   ["encrypted profile listing", /fun list\(\): List<Pair<String, String>>/],
 ], "Android Keystore");
 
