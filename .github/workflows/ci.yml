@@ -1,8 +1,8 @@
 name: CI
 
 concurrency:
-  # Isolate each commit so a stale runner cannot block the newest PR validation.
-  group: ci-${{ github.ref }}-${{ github.sha }}
+  # Keep only the newest validation for a PR or branch; avoid queuing full stale matrices.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
