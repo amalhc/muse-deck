@@ -55,6 +55,8 @@ verify("Tauri plugin", plugin, [
   ["profile listing dispatched off main thread", /fun listProfiles\(invoke: Invoke\)\s*\{\s*scope\.launch/],
   ["profile deletion dispatched off main thread", /fun deleteProfile\(invoke: Invoke\)[\s\S]{0,180}scope\.launch/],
   ["serialized tunnel state transitions", /backendMutex\.withLock/],
+  ["status query serialized with tunnel transitions", /fun status\(invoke: Invoke\)[\s\S]{0,120}scope\.launch\s*\{\s*backendMutex\.withLock/],
+  ["profile identity persistence failure disconnects tunnel", /ACTIVE_PROFILE_STATE_STORAGE_FAILED[\s\S]{0,160}backend\.setState\(tunnel, Tunnel\.State\.DOWN, null\)/],
   ["active profile identity persisted after connect", /putString\("active-profile-id", args\.profileId\)\.commit\(\)/],
   ["active profile identity restored after plugin recreation", /currentProfileId: String\? = runtimePrefs\.getString\("active-profile-id", null\)/],
   ["active profile identity reconciled against backend state", /runtimePrefs\.getString\("active-profile-id", currentProfileId\)/],
