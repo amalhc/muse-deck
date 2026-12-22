@@ -182,3 +182,10 @@ The generated Android project now includes a MuseProfileVault.kt helper with the
 The Android project verifier checks the presence of the Keystore provider, AES-GCM, authenticated profile IDs, app-private storage, and randomized encryption.
 
 **Integration is not complete:** the Tauri plugin and frontend do not yet call this helper. Profile names/metadata, migration, key invalidation recovery, device tests, and the native save/load/delete command bridge remain to be implemented. This branch is isolated from main while the existing CI run completes; it is not a release-ready feature.
+
+
+## Encrypted Android profile management
+
+The generated Tauri Android plugin now exposes native `saveProfile`, `listProfiles`, `deleteProfile`, and profile-ID-based `connect` commands. The plugin delegates profile encryption/decryption to `MuseProfileVault`; raw WireGuard configuration is not written to preferences. The Android UI imports a `.conf` into the encrypted vault, lists saved profile names, requests VPN consent before connecting a selected saved profile, and deletes profiles through the native plugin.
+
+The profile ID and display name are stored as app-private metadata; only the configuration payload is encrypted with the non-exportable Android Keystore AES-GCM key. A missing or invalidated key fails closed rather than falling back to plaintext. This remains a scaffold pending Android Gradle compilation, manifest verification, physical-device VPN tests, and review of lifecycle/revocation behavior.
