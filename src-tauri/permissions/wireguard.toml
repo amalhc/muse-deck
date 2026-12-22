@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "default"
+description = "Allows the Muse Deck shell to request VPN consent and control its native WireGuard tunnel."
+commands.allow = ["request_permission", "connect", "disconnect", "status"]
