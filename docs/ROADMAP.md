@@ -9,7 +9,8 @@
 - [x] Phase 3 desktop vault foundation — AES-256-GCM encrypted profile files, random nonce per save, OS keychain master key, secure Unix file permissions, and no plaintext fallback.
 - [x] Phase 4 desktop routing foundation — pinned wireproxy sidecar downloader, local HTTP CONNECT forwarder with blocked/direct/tunnel modes, exit-IP verification, and process/health fail-closed handling.
 - [x] Android preview scaffold — Tauri Android entry point, native WireGuard GoBackend plugin, VPN consent callback, encrypted profile vault using Android Keystore AES-GCM, profile save/list/delete/connect commands, and generated-project/merged-manifest CI assertions.
-- [x] Android preview UI honesty — distinguishes native VPN service UP from verified connectivity and discloses that Android account-session isolation is not implemented.
+- [x] Android preview UI honesty — distinguishes native VPN service UP from verified connectivity.
+- [x] Android account workspace implementation scaffold — dedicated native WebView Activity, AndroidX WebKit multi-profile sessions, no Tauri bridge in remote content, and guarded profile deletion.
 
 ## Verification and hardening still required
 
@@ -19,7 +20,7 @@
 - [ ] Desktop security hardening — OS firewall/kill switch, packet-capture DNS leak harness, stale tunnel cleanup, and signed release artifacts.
 - [ ] Android generated-project compilation and merged-manifest verification on the current PR head.
 - [ ] Android physical-device validation — VPN consent, service lifecycle, process death/reboot recovery, network changes, peer handshake, traffic routing, DNS, IPv4/IPv6, and Keystore key invalidation/recovery.
-- [ ] Android account-session isolation and secure workspace lifecycle; the current Android workspace list is labels only and does not provide isolated browser sessions.
+- [ ] Android physical-device verification of account-session isolation, cookie/storage separation, login persistence, Activity lifecycle, and profile deletion across supported System WebView versions.
 - [ ] Android production packaging — release signing, backup/restore policy, crash/log secret review, and supported-device matrix.
 - [ ] End-to-end tests, independent security/privacy review, and production release approval.
 
