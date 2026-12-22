@@ -15,6 +15,7 @@ function verify(label, source, checks, category) {
 
 verify("Gradle", gradle, [
   ["official WireGuard tunnel dependency", /com\.wireguard\.android:tunnel:1\.0\.20260102/],
+  ["Android coroutine runtime dependency", /kotlinx-coroutines-android:1\.10\.2/],
   ["Java 17 source compatibility", /sourceCompatibility\s*=\s*JavaVersion\.VERSION_17/],
   ["Java 17 target compatibility", /targetCompatibility\s*=\s*JavaVersion\.VERSION_17/],
   ["Kotlin JVM 17 target", /jvmTarget\s*=\s*JvmTarget\.JVM_17/],
@@ -44,8 +45,10 @@ verify("Keystore vault", vault, [
 ], "Android Keystore");
 
 const plugin = await readFile(resolve(nativeDir, "MuseWireGuardPlugin.kt"), "utf8");
+if (plugin.includes("\\n")) throw new Error("Generated Kotlin plugin contains a literal escaped newline token.");
 verify("Tauri plugin", plugin, [
   ["Tauri native plugin class", /class MuseWireGuardPlugin/],
+  ["tunnel state callback", /override fun onStateChange\(newState: Tunnel\.State\)/],
   ["VPN consent Activity callback", /@ActivityCallback[\s\S]*onVpnPermissionResult/],
   ["background tunnel execution", /Dispatchers\.IO/],
   ["Keystore vault is used", /MuseProfileVault\(activity\.applicationContext\)/],
