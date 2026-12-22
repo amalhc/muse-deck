@@ -195,7 +195,7 @@ if (!plugin.includes("fun openWorkspace(invoke: Invoke)")) {
     `@InvokeArg
 internal class WorkspaceArgs {
     lateinit var accountId: String
-    var accountName: String = ""
+    lateinit var accountName: String
 }
 
 @InvokeArg
