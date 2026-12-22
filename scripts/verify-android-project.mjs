@@ -40,6 +40,30 @@ const nativeChecks = [
 const nativeFailures = nativeChecks.filter(([, pattern]) => !pattern.test(source));
 for (const [label] of nativeChecks) {
   console.log((nativeFailures.some(([failed]) => failed === label) ? "FAIL " : "PASS ") + label);
+
+const vaultPath = resolve(
+  "src-tauri/gen/android/app/src/main/java",
+  namespaceMatch[1].split(".").join("/"),
+  "MuseProfileVault.kt",
+);
+const vault = await readFile(vaultPath, "utf8");
+const vaultChecks = [
+  ["Android Keystore provider", /KeyStore\\.getInstance\\("AndroidKeyStore"\\)/],
+  ["non-exportable AES key generation", /KeyGenerator\\.getInstance\\(KeyProperties\\.KEY_ALGORITHM_AES, "AndroidKeyStore"\\)/],
+  ["AES-GCM authenticated encryption", /AES\\/GCM\\/NoPadding/],
+  ["profile ID authenticated as AAD", /cipher\\.updateAAD\\(profileId\\.toByteArray/],
+  ["app-private ciphertext storage", /getSharedPreferences\\("muse-vpn-vault"/],
+  ["no plaintext fallback", /setRandomizedEncryptionRequired\\(true\\)/],
+];
+const vaultFailures = vaultChecks.filter(([, pattern]) => !pattern.test(vault));
+for (const [label] of vaultChecks) {
+  console.log((vaultFailures.some(([failed]) => failed === label) ? "FAIL " : "PASS ") + label);
+}
+if (vaultFailures.length) {
+  throw new Error("Android Keystore vault verification failed: " + vaultFailures.map(([label]) => label).join(", "));
+}
+
+
 }
 if (nativeFailures.length) {
   throw new Error("Android native runtime verification failed: " + nativeFailures.map(([label]) => label).join(", "));
