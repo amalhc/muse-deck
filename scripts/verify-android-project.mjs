@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 const gradlePath = resolve("src-tauri/gen/android/app/build.gradle.kts");
 const gradle = await readFile(gradlePath, "utf8");
-const namespaceMatch = gradle.match(/namespace["profile identity persistence failure disconnects tunnel", /backend\\.setState\\(tunnel, Tunnel\\.State\\.DOWN, null\\)[\\s\\S]{0,160}ACTIVE_PROFILE_STATE_STORAGE_FAILED/],*=\s*"([^"]+)"/);
+const namespaceMatch = gradle.match(/namespace\s*=\s*"([^"]+)"/);
 if (!namespaceMatch) throw new Error("Android namespace is missing.");
 const nativeDir = resolve("src-tauri/gen/android/app/src/main/java", namespaceMatch[1].split(".").join("/"));
 
@@ -56,7 +56,7 @@ verify("Tauri plugin", plugin, [
   ["profile deletion dispatched off main thread", /fun deleteProfile\(invoke: Invoke\)[\s\S]{0,180}scope\.launch/],
   ["serialized tunnel state transitions", /backendMutex\.withLock/],
   ["status query serialized with tunnel transitions", /fun status\(invoke: Invoke\)[\s\S]{0,120}scope\.launch\s*\{\s*backendMutex\.withLock/],
-  ["profile identity persistence failure disconnects tunnel", /ACTIVE_PROFILE_STATE_STORAGE_FAILED[\s\S]{0,160}backend\.setState\(tunnel, Tunnel\.State\.DOWN, null\)/],
+  ["profile identity persistence failure disconnects tunnel", /backend\.setState\(tunnel, Tunnel\.State\.DOWN, null\)[\s\S]{0,160}ACTIVE_PROFILE_STATE_STORAGE_FAILED/],
   ["active profile identity persisted after connect", /putString\("active-profile-id", args\.profileId\)\.commit\(\)/],
   ["active profile identity restored after plugin recreation", /currentProfileId: String\? = runtimePrefs\.getString\("active-profile-id", null\)/],
   ["active profile identity reconciled against backend state", /runtimePrefs\.getString\("active-profile-id", currentProfileId\)/],
