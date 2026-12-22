@@ -310,3 +310,23 @@ pub fn remove_profile<R: tauri::Runtime>(app: &AppHandle<R>, profile_id: &str) -
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_write_replaces_an_existing_vault_file() {
+        let directory = std::env::temp_dir().join(format!("muse-deck-vault-test-{}", Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("profiles.json");
+
+        write_atomic(&path, br#"{"profiles":[]}"#).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), br#"{"profiles":[]}"#);
+
+        write_atomic(&path, br#"{"profiles":[{"id":"updated"}]}"#).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), br#"{"profiles":[{"id":"updated"}]}"#);
+
+        fs::remove_dir_all(directory).unwrap();
+    }
+}
