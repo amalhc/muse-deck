@@ -44,3 +44,25 @@ for (const [label] of nativeChecks) {
 if (nativeFailures.length) {
   throw new Error("Android native runtime verification failed: " + nativeFailures.map(([label]) => label).join(", "));
 }
+
+const pluginPath = resolve(
+  "src-tauri/gen/android/app/src/main/java",
+  namespaceMatch[1].split(".").join("/"),
+  "MuseWireGuardPlugin.kt",
+);
+const plugin = await readFile(pluginPath, "utf8");
+const pluginChecks = [
+  ["Tauri native plugin registration class", /class MuseWireGuardPlugin/],
+  ["VPN consent Activity result callback", /@ActivityCallback[\s\S]*onVpnPermissionResult/],
+  ["WireGuard backend", /GoBackend\(activity\.applicationContext\)/],
+  ["background tunnel execution", /Dispatchers\.IO/],
+  ["connect and disconnect commands", /fun connect\(invoke: Invoke\)[\s\S]*fun disconnect\(invoke: Invoke\)/],
+  ["normalized connection status", /if \(currentState == Tunnel\.State\.UP\) "connected" else "direct"/],
+];
+const pluginFailures = pluginChecks.filter(([, pattern]) => !pattern.test(plugin));
+for (const [label] of pluginChecks) {
+  console.log((pluginFailures.some(([failed]) => failed === label) ? "FAIL " : "PASS ") + label);
+}
+if (pluginFailures.length) {
+  throw new Error("Android Tauri plugin verification failed: " + pluginFailures.map(([label]) => label).join(", "));
+}
