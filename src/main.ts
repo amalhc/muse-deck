@@ -145,11 +145,18 @@ function bind(current?: Account) {
   root.querySelectorAll<HTMLElement>("[data-wg-connect]").forEach((element) =>
     element.addEventListener("click", async () => {
       const id = element.dataset.wgConnect;
-      if (!id || !isDesktop) return;
+      if (!id || !isTauri) return;
       routeStatus = { generation: routeStatus.generation + 1, phase: "connecting", profileId: id, directIp: null, exitIp: null, error: null };
       draw();
       try {
-        routeStatus = await invoke<RouteStatus>("connect_wireguard_profile", { profileId: id });
+        if (isAndroid) {
+          const permission = await invoke<{ granted: boolean }>("plugin:wireguard|requestPermission");
+          if (!permission.granted) throw new Error("VPN_PERMISSION_DENIED");
+          const connected = await invoke<{ phase: string; profileId: string }>("plugin:wireguard|connect", { profileId: id });
+          routeStatus = { generation: routeStatus.generation + 1, phase: connected.phase, profileId: connected.profileId, directIp: null, exitIp: null, error: null };
+        } else {
+          routeStatus = await invoke<RouteStatus>("connect_wireguard_profile", { profileId: id });
+        }
         draw();
       } catch (error) {
         await refreshRouteStatus();
@@ -174,12 +181,10 @@ function bind(current?: Account) {
       if (!profileName?.trim()) return;
       configText = await file.text();
       if (isAndroid) {
-        const permission = await invoke<{ granted: boolean }>("plugin:wireguard|requestPermission");
-        if (!permission.granted) throw new Error("VPN_PERMISSION_DENIED");
-        const connected = await invoke<{ phase: string }>("plugin:wireguard|connect", { config: configText });
-        routeStatus = { generation: routeStatus.generation + 1, phase: connected.phase, profileId: "android-session", directIp: null, exitIp: null, error: null };
-        draw();
-        alert("Connected. Android profile is held in memory and will not persist after the app closes.");
+        const profileId = crypto.randomUUID();
+        await invoke("plugin:wireguard|saveProfile", { profileId, name: profileName.trim(), config: configText });
+        await refreshVpnProfiles();
+        alert(`Saved "${profileName.trim()}" encrypted with Android Keystore. Connect it from the profile list.`);
         return;
       }
       const saved = await invoke<WireGuardProfile>("save_wireguard_profile", {
@@ -206,7 +211,8 @@ function bind(current?: Account) {
       }
       if (!confirm(`Delete encrypted VPN profile "${profile.name}"?`)) return;
       try {
-        await invoke("remove_wireguard_profile", { profileId: id });
+        if (isAndroid) await invoke("plugin:wireguard|deleteProfile", { profileId: id });
+        else await invoke("remove_wireguard_profile", { profileId: id });
         await refreshVpnProfiles();
       } catch (error) {
         alert(`Could not delete VPN profile: ${String(error)}`);
@@ -265,8 +271,8 @@ async function refreshRouteStatus() {
   if (!isTauri) return;
   try {
     if (isAndroid) {
-      const status = await invoke<{ phase: string }>("plugin:wireguard|status");
-      routeStatus = { generation: routeStatus.generation, phase: status.phase, profileId: status.phase === "connected" ? "android-session" : null, directIp: null, exitIp: null, error: null };
+      const status = await invoke<{ phase: string; profileId: string | null }>("plugin:wireguard|status");
+      routeStatus = { generation: routeStatus.generation, phase: status.phase, profileId: status.profileId, directIp: null, exitIp: null, error: null };
     } else {
       routeStatus = await invoke<RouteStatus>("get_route_status");
     }
@@ -277,9 +283,14 @@ async function refreshRouteStatus() {
 }
 
 async function refreshVpnProfiles() {
-  if (!isDesktop) return;
+  if (!isTauri) return;
   try {
-    vpnProfiles = await invoke<WireGuardProfile[]>("list_wireguard_profiles");
+    if (isAndroid) {
+      const result = await invoke<{ profiles: { id: string; name: string }[] }>("plugin:wireguard|listProfiles");
+      vpnProfiles = result.profiles.map((profile) => ({ id: profile.id, name: profile.name, endpointHost: "Android profile", endpointPort: 0, addressCount: 0, dnsServers: [], fullTunnel: true, hasPresharedKey: false, mtu: null, persistentKeepalive: 0 }));
+    } else {
+      vpnProfiles = await invoke<WireGuardProfile[]>("list_wireguard_profiles");
+    }
     draw();
   } catch (error) {
     console.warn("Could not load encrypted VPN profile metadata", error);
