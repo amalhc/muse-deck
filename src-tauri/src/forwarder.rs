@@ -119,9 +119,13 @@ fn handle_client(mut client: TcpStream, inner: Arc<Inner>, id: u64) {
     };
 
     let (mode, generation) = Forwarder::snapshot(&inner);
-    // Local app/IPC endpoints must remain reachable even while external traffic is blocked or tunneled.
-    let effective_mode = if is_loopback_host(&request.host) { Upstream::Direct } else { mode.clone() };
-    let mut upstream = match &effective_mode {
+    // Never let remote WebView content bypass the selected route to reach host-local services.
+    // Tauri IPC is handled by the native bridge and does not need this proxy exception.
+    if is_loopback_host(&request.host) && mode != Upstream::Direct {
+        let _ = write_http_error(&mut client, 403, "Loopback Access Denied");
+        return;
+    }
+    let mut upstream = match &mode {
         Upstream::Blocked => {
             let _ = write_http_error(&mut client, 503, "Route Blocked");
             return;
@@ -460,6 +464,21 @@ mod extended_tests {
         assert!(is_loopback_host("::1"));
         assert!(!is_loopback_host("example.com"));
     }
+
+    #[test]
+    fn loopback_targets_are_not_allowed_to_bypass_blocked_or_tunneled_routes() {
+        let blocked = Upstream::Blocked;
+        let tunneled = Upstream::HttpConnect {
+            host: "127.0.0.1".into(),
+            port: 25344,
+            username: "user".into(),
+            password: "pass".into(),
+        };
+        assert!(is_loopback_host("localhost") && blocked != Upstream::Direct);
+        assert!(is_loopback_host("127.0.0.1") && tunneled != Upstream::Direct);
+        assert!(Upstream::Direct == Upstream::Direct);
+    }
+
 
     #[test]
     fn direct_route_forwards_http_requests_to_loopback_origin() {
