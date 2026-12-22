@@ -42,6 +42,9 @@ verify("Keystore vault", vault, [
   ["app-private ciphertext storage", /getSharedPreferences\("muse-vpn-vault"/],
   ["randomized encryption required", /setRandomizedEncryptionRequired\(true\)/],
   ["missing Keystore key does not silently replace existing vault", /VAULT_KEY_MISSING_REIMPORT_REQUIRED/],
+  ["profile name validation", /PROFILE_NAME_INVALID/],
+  ["profile config size limit", /CONFIG_TOO_LARGE/],
+  ["profile count limit", /PROFILE_LIMIT_REACHED/],
   ["encrypted profile listing", /fun list\(\): List<Pair<String, String>>/],
 ], "Android Keystore");
 
