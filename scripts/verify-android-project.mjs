@@ -76,4 +76,24 @@ verify("Tauri plugin", plugin, [
   ["disconnect command", /fun disconnect\(invoke: Invoke\)/],
   ["status command", /fun status\(invoke: Invoke\)/],
 ], "Android Tauri plugin");
+
+const accountActivity = await readFile(resolve(nativeDir, "MuseAccountActivity.kt"), "utf8");
+verify("Android account WebView", accountActivity, [
+  ["WebView multi-profile capability gate", /WebViewFeature\.isFeatureSupported\(WebViewFeature\.MULTI_PROFILE\)/],
+  ["profile assigned before page navigation", /WebViewCompat\.setProfile\(webView, profileName\(id\)\)[\s\S]*webView\.loadUrl\("https:\/\/muse\.ai"\)/],
+  ["remote content receives no JavaScript bridge", !/addJavascriptInterface\(/.test(accountActivity) ? /class MuseAccountActivity/ : /NEVER_MATCH/],
+  ["HTTPS-only top-level navigation", /request\.url\.scheme != "https"/],
+  ["profile IDs are one-way derived", /MessageDigest\.getInstance\("SHA-256"\)/],
+], "Android account WebView");
+const manifest = await readFile(resolve("src-tauri/gen/android/app/src/main/AndroidManifest.xml"), "utf8");
+verify("Android account manifest", manifest, [
+  ["account Activity is private", /android:name="\.MuseAccountActivity" android:exported="false"/],
+], "Android account manifest");
+verify("Android account plugin", plugin, [
+  ["open isolated workspace command", /fun openWorkspace\(invoke: Invoke\)/],
+  ["close isolated workspace command", /fun closeWorkspace\(invoke: Invoke\)/],
+  ["delete isolated workspace command", /fun deleteWorkspace\(invoke: Invoke\)/],
+  ["WebView profile deletion guarded by closed Activity", /check\(!MuseAccountActivity\.isOpen\(args\.accountId\)\)/],
+], "Android account plugin");
+
 console.log("Android native project verification passed.");
