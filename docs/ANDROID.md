@@ -1,5 +1,8 @@
 # Android status and release gates
 
+
+- Android workspace generator now preserves Kotlin string interpolation safely during CI source generation.
+
 ## Current status
 
 **Android is preview-only and is not a supported production runtime.** The branch includes an integration scaffold using the official WireGuard Android tunnel library, a Tauri native plugin, VPN consent handling, profile save/list/delete/connect commands, and an AES-GCM profile vault backed by Android Keystore.
