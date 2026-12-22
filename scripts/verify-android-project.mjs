@@ -57,7 +57,7 @@ const pluginChecks = [
   ["WireGuard backend", /GoBackend\(activity\.applicationContext\)/],
   ["background tunnel execution", /Dispatchers\.IO/],
   ["connect and disconnect commands", /fun connect\(invoke: Invoke\)[\s\S]*fun disconnect\(invoke: Invoke\)/],
-  ["normalized connection status", /if \(currentState == Tunnel\.State\.UP\) "connected" else "direct"/],
+  ["normalized connection status", /currentState\.name\.lowercase\(\)/],
 ];
 const pluginFailures = pluginChecks.filter(([, pattern]) => !pattern.test(plugin));
 for (const [label] of pluginChecks) {
