@@ -155,6 +155,7 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     private val vault = MuseProfileVault(activity.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var currentState: Tunnel.State = Tunnel.State.DOWN
+    @Volatile private var currentProfileId: String? = null
     private val tunnel = object : Tunnel {
         override fun getName(): String = "muse-deck"
         override fun onStateChange(newState: Tunnel.State) { currentState = newState }
@@ -227,6 +228,7 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
                 val state = backend.setState(tunnel, Tunnel.State.UP, parsed)
                 check(state == Tunnel.State.UP) { "VPN_DID_NOT_REACH_UP_STATE" }
                 currentState = state
+                currentProfileId = args.profileId
                 invoke.resolve(JSObject().put("phase", "connected").put("profileId", args.profileId))
             } catch (error: Exception) {
                 invoke.reject(error.message ?: "WIREGUARD_CONNECT_FAILED")
@@ -240,6 +242,7 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
             try {
                 backend.setState(tunnel, Tunnel.State.DOWN, null)
                 currentState = Tunnel.State.DOWN
+                currentProfileId = null
                 invoke.resolve(JSObject().put("phase", "direct"))
             } catch (error: Exception) {
                 invoke.reject(error.message ?: "WIREGUARD_DISCONNECT_FAILED")
