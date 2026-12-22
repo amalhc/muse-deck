@@ -140,6 +140,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 
 @InvokeArg
@@ -159,6 +161,7 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     private val backend = GoBackend(activity.applicationContext)
     private val vault = MuseProfileVault(activity.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val backendMutex = Mutex()
     @Volatile private var currentState: Tunnel.State = Tunnel.State.DOWN
     @Volatile private var currentProfileId: String? = null
     private val tunnel = object : Tunnel {
@@ -217,7 +220,7 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     fun deleteProfile(invoke: Invoke) {
         try {
             val args = invoke.parseArgs(ProfileIdArgs::class.java)
-            check(currentState != Tunnel.State.UP) { "DISCONNECT_BEFORE_DELETE" }
+            check(backend.getState(tunnel) != Tunnel.State.UP) { "DISCONNECT_BEFORE_DELETE" }
             vault.delete(args.profileId)
             invoke.resolve(JSObject().put("deleted", true))
         } catch (error: Exception) {
@@ -229,17 +232,22 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     fun connect(invoke: Invoke) {
         val args = invoke.parseArgs(ProfileIdArgs::class.java)
         scope.launch {
-            try {
-                check(VpnService.prepare(activity) == null) { "VPN_PERMISSION_REQUIRED" }
-                val configText = vault.load(args.profileId) ?: error("PROFILE_NOT_FOUND")
-                val parsed = Config.parse(ByteArrayInputStream(configText.toByteArray(Charsets.UTF_8)))
-                val state = backend.setState(tunnel, Tunnel.State.UP, parsed)
-                check(state == Tunnel.State.UP) { "VPN_DID_NOT_REACH_UP_STATE" }
-                currentState = state
-                currentProfileId = args.profileId
-                invoke.resolve(JSObject().put("phase", "connected").put("profileId", args.profileId))
-            } catch (error: Exception) {
-                invoke.reject(error.message ?: "WIREGUARD_CONNECT_FAILED")
+            backendMutex.withLock {
+                val previousProfileId = currentProfileId
+                try {
+                    check(VpnService.prepare(activity) == null) { "VPN_PERMISSION_REQUIRED" }
+                    val configText = vault.load(args.profileId) ?: error("PROFILE_NOT_FOUND")
+                    val parsed = Config.parse(ByteArrayInputStream(configText.toByteArray(Charsets.UTF_8)))
+                    val state = backend.setState(tunnel, Tunnel.State.UP, parsed)
+                    check(state == Tunnel.State.UP) { "VPN_DID_NOT_REACH_UP_STATE" }
+                    currentState = state
+                    currentProfileId = args.profileId
+                    invoke.resolve(JSObject().put("phase", "connected").put("profileId", args.profileId))
+                } catch (error: Exception) {
+                    currentState = backend.getState(tunnel)
+                    currentProfileId = if (currentState == Tunnel.State.UP) previousProfileId else null
+                    invoke.reject(error.message ?: "WIREGUARD_CONNECT_FAILED")
+                }
             }
         }
     }
@@ -247,19 +255,23 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun disconnect(invoke: Invoke) {
         scope.launch {
-            try {
-                backend.setState(tunnel, Tunnel.State.DOWN, null)
-                currentState = Tunnel.State.DOWN
-                currentProfileId = null
-                invoke.resolve(JSObject().put("phase", "direct"))
-            } catch (error: Exception) {
-                invoke.reject(error.message ?: "WIREGUARD_DISCONNECT_FAILED")
+            backendMutex.withLock {
+                try {
+                    backend.setState(tunnel, Tunnel.State.DOWN, null)
+                    currentState = backend.getState(tunnel)
+                    currentProfileId = null
+                    invoke.resolve(JSObject().put("phase", "direct"))
+                } catch (error: Exception) {
+                    currentState = backend.getState(tunnel)
+                    invoke.reject(error.message ?: "WIREGUARD_DISCONNECT_FAILED")
+                }
             }
         }
     }
 
     @Command
     fun status(invoke: Invoke) {
+        currentState = backend.getState(tunnel)
         invoke.resolve(JSObject().put("phase", if (currentState == Tunnel.State.UP) "connected" else "direct").put("profileId", currentProfileId))
     }
 }
