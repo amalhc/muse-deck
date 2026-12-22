@@ -162,13 +162,17 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     private val vault = MuseProfileVault(activity.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val backendMutex = Mutex()
+    private val runtimePrefs = activity.applicationContext.getSharedPreferences("muse-vpn-runtime", Activity.MODE_PRIVATE)
     @Volatile private var currentState: Tunnel.State = Tunnel.State.DOWN
-    @Volatile private var currentProfileId: String? = null
+    @Volatile private var currentProfileId: String? = runtimePrefs.getString("active-profile-id", null)
     private val tunnel = object : Tunnel {
         override fun getName(): String = "muse-deck"
         override fun onStateChange(newState: Tunnel.State) {
             currentState = newState
-            if (newState == Tunnel.State.DOWN) currentProfileId = null
+            if (newState == Tunnel.State.DOWN) {
+                currentProfileId = null
+                runtimePrefs.edit().remove("active-profile-id").apply()
+            }
         }
     }
 
@@ -249,6 +253,9 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
                     val state = backend.setState(tunnel, Tunnel.State.UP, parsed)
                     check(state == Tunnel.State.UP) { "VPN_DID_NOT_REACH_UP_STATE" }
                     currentState = state
+                    check(runtimePrefs.edit().putString("active-profile-id", args.profileId).commit()) {
+                        "ACTIVE_PROFILE_STATE_STORAGE_FAILED"
+                    }
                     currentProfileId = args.profileId
                     invoke.resolve(JSObject().put("phase", "connected").put("profileId", args.profileId))
                 } catch (error: Exception) {
@@ -268,6 +275,9 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
                     backend.setState(tunnel, Tunnel.State.DOWN, null)
                     currentState = backend.getState(tunnel)
                     currentProfileId = null
+                    check(runtimePrefs.edit().remove("active-profile-id").commit()) {
+                        "ACTIVE_PROFILE_STATE_CLEAR_FAILED"
+                    }
                     invoke.resolve(JSObject().put("phase", "direct"))
                 } catch (error: Exception) {
                     currentState = backend.getState(tunnel)
@@ -280,6 +290,12 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun status(invoke: Invoke) {
         currentState = backend.getState(tunnel)
+        currentProfileId = if (currentState == Tunnel.State.UP) {
+            runtimePrefs.getString("active-profile-id", currentProfileId)
+        } else {
+            runtimePrefs.edit().remove("active-profile-id").apply()
+            null
+        }
         invoke.resolve(JSObject().put("phase", if (currentState == Tunnel.State.UP) "connected" else "direct").put("profileId", currentProfileId))
     }
 }
