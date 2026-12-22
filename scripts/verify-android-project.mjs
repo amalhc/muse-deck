@@ -51,6 +51,7 @@ verify("Tauri plugin", plugin, [
   ["tunnel state callback", /override fun onStateChange\(newState: Tunnel\.State\)/],
   ["VPN consent Activity callback", /@ActivityCallback[\s\S]*onVpnPermissionResult/],
   ["background tunnel execution", /Dispatchers\.IO/],
+  ["plugin coroutine scope cancelled on activity destruction", /override fun onDestroy\(activity: AppCompatActivity\)[\\s\\S]{0,160}scope\.cancel\(\)/],
   ["profile save dispatched off main thread", /fun saveProfile\(invoke: Invoke\)\s*\{\s*val args = invoke\.parseArgs\(SaveProfileArgs::class\.java\)\s*scope\.launch/],
   ["profile listing dispatched off main thread", /fun listProfiles\(invoke: Invoke\)\s*\{\s*scope\.launch/],
   ["profile deletion dispatched off main thread", /fun deleteProfile\(invoke: Invoke\)[\s\S]{0,180}scope\.launch/],
