@@ -103,7 +103,7 @@ function bind(current?: Account) {
     if (!current) return;
     try {
       if (current.status === "active") {
-        if (isDesktop) await invoke("hide_account_workspace", { accountId: current.id });
+        if (isDesktop) await invoke("hide_account_workspace", { accountId: current.id });\n        else if (isAndroid) await invoke("plugin:wireguard|closeWorkspace", { accountId: current.id });
         mutate((value) => {
           const account = value.accounts.find((item) => item.id === current.id);
           if (account) account.status = "sleeping";
@@ -224,7 +224,7 @@ function bind(current?: Account) {
     const accepted = confirm(isAndroid ? `Remove the workspace label "${current.name}"?` : `Remove "${current.name}" and delete its local Muse browser profile? This signs that profile out on this device.`);
     if (!accepted) return;
     try {
-      if (isDesktop) await invoke("forget_account_profile", { accountId: current.id });
+      if (isDesktop) await invoke("forget_account_profile", { accountId: current.id });\n      else if (isAndroid) await invoke("plugin:wireguard|deleteWorkspace", { accountId: current.id });
       mutate((value) => {
         value.accounts = value.accounts.filter((item) => item.id !== current.id);
         value.selected = value.accounts[0]?.id ?? null;
