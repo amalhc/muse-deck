@@ -253,8 +253,11 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
                     val state = backend.setState(tunnel, Tunnel.State.UP, parsed)
                     check(state == Tunnel.State.UP) { "VPN_DID_NOT_REACH_UP_STATE" }
                     currentState = state
-                    check(runtimePrefs.edit().putString("active-profile-id", args.profileId).commit()) {
-                        "ACTIVE_PROFILE_STATE_STORAGE_FAILED"
+                    if (!runtimePrefs.edit().putString("active-profile-id", args.profileId).commit()) {
+                        // Do not leave a live tunnel whose active profile cannot be identified after restart.
+                        backend.setState(tunnel, Tunnel.State.DOWN, null)
+                        runtimePrefs.edit().remove("active-profile-id").commit()
+                        error("ACTIVE_PROFILE_STATE_STORAGE_FAILED")
                     }
                     currentProfileId = args.profileId
                     invoke.resolve(JSObject().put("phase", "connected").put("profileId", args.profileId))
@@ -289,14 +292,22 @@ class MuseWireGuardPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun status(invoke: Invoke) {
-        currentState = backend.getState(tunnel)
-        currentProfileId = if (currentState == Tunnel.State.UP) {
-            runtimePrefs.getString("active-profile-id", currentProfileId)
-        } else {
-            runtimePrefs.edit().remove("active-profile-id").apply()
-            null
+        scope.launch {
+            backendMutex.withLock {
+                try {
+                    currentState = backend.getState(tunnel)
+                    currentProfileId = if (currentState == Tunnel.State.UP) {
+                        runtimePrefs.getString("active-profile-id", currentProfileId)
+                    } else {
+                        runtimePrefs.edit().remove("active-profile-id").apply()
+                        null
+                    }
+                    invoke.resolve(JSObject().put("phase", if (currentState == Tunnel.State.UP) "connected" else "direct").put("profileId", currentProfileId))
+                } catch (error: Exception) {
+                    invoke.reject(error.message ?: "VPN_STATUS_FAILED")
+                }
+            }
         }
-        invoke.resolve(JSObject().put("phase", if (currentState == Tunnel.State.UP) "connected" else "direct").put("profileId", currentProfileId))
     }
 }
 `;
