@@ -167,3 +167,18 @@ The generated Android project preparation now writes `MuseWireGuardRuntime.kt` i
 The adapter is generated during CI rather than committed under `src-tauri/gen`, because Tauri owns that generated project directory. CI's Android preparation verifier now checks for the adapter and its core safety guards; the Gradle build compiles the Kotlin source.
 
 **Still not connected to the UI:** no Tauri plugin/command currently exposes this adapter, the consent intent has no Activity-result bridge yet, and profile storage is not implemented. Do not present Android connect controls or claim a functioning VPN until those pieces and on-device routing/leak tests are complete.
+
+
+## Android Keystore vault scaffold (branch: android-keystore-profiles)
+
+The generated Android project now includes a MuseProfileVault.kt helper with the following security properties:
+
+- Creates or retrieves a non-exportable 256-bit AES key from the Android Keystore.
+- Encrypts profile configuration text with AES/GCM/NoPadding and a fresh randomized IV.
+- Authenticates the profile ID as GCM additional authenticated data.
+- Persists only Base64-encoded IV+ciphertext in app-private SharedPreferences.
+- Rejects invalid profile IDs and empty configurations; there is no plaintext fallback.
+
+The Android project verifier checks the presence of the Keystore provider, AES-GCM, authenticated profile IDs, app-private storage, and randomized encryption.
+
+**Integration is not complete:** the Tauri plugin and frontend do not yet call this helper. Profile names/metadata, migration, key invalidation recovery, device tests, and the native save/load/delete command bridge remain to be implemented. This branch is isolated from main while the existing CI run completes; it is not a release-ready feature.
