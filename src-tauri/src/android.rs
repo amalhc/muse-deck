@@ -4,7 +4,7 @@
 pub fn run() {
     tauri::Builder::default()
         .plugin(
-            tauri::plugin::Builder::new("wireguard")
+            tauri::plugin::Builder::<tauri::Wry>::new("wireguard")
                 .setup(|_app, api| {
                     api.register_android_plugin(
                         "app.amalhc.musedeck",
